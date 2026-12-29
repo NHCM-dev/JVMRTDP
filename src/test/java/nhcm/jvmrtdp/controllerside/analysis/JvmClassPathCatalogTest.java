@@ -45,6 +45,23 @@ class JvmClassPathCatalogTest {
                 JvmClassPathCatalog.MemberKind.METHOD, 10).size());
     }
 
+    @Test void closesJarAfterFullAndEarlyMemberSearch() throws Exception {
+        Path archive = temporary.resolve("classes.jar");
+        try (java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(Files.newOutputStream(archive))) {
+            for (String name : new String[]{"A", "B", "C"}) {
+                writeClass(name);
+                out.putNextEntry(new java.util.jar.JarEntry(name + ".class"));
+                Files.copy(temporary.resolve(name + ".class"), out);
+                out.closeEntry();
+            }
+        }
+        JvmClassPathCatalog catalog = JvmClassPathCatalog.discover(archive.toString(),
+                temporary.toString(), Collections.emptyList());
+        assertEquals(1, catalog.searchUnloadedMembers("*", "run", JvmClassPathCatalog.MemberKind.METHOD, 1).size());
+        assertEquals(3, catalog.searchUnloadedMembers("*", "run", JvmClassPathCatalog.MemberKind.METHOD, 10).size());
+        Files.delete(archive);
+    }
+
     private void writeClass(String className) throws Exception {
         String internal = className.replace('.', '/');
         ClassWriter writer = new ClassWriter(0);
