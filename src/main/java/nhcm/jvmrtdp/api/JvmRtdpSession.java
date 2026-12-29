@@ -249,11 +249,6 @@ public final class JvmRtdpSession implements AutoCloseable {
     public void close() {
         if (!open.compareAndSet(true, false)) return;
         try {
-            // Controller-owned stops must never strand application threads after a library client exits.
-            try { target.jvmti().clearManagedEventBreakpoints(); } catch (RuntimeException ignored) { }
-            try { target.jvmti().clearManagedBreakpoints(); } catch (RuntimeException ignored) { }
-            try { target.jvmti().clearManagedFieldWatches(); } catch (RuntimeException ignored) { }
-            try { target.jvmti().configureDebugger(false); } catch (RuntimeException ignored) { }
             target.close();
         } finally {
             try {

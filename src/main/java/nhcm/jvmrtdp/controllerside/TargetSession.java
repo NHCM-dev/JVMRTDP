@@ -187,7 +187,11 @@ public class TargetSession implements AutoCloseable {
                 references.close();
             } finally {
                 try {
-                    debugger.close();
+                    try {
+                        debugger.close();
+                    } finally {
+                        jvmti.closeManagedDebugger();
+                    }
                 } finally {
                     try {
                         context.close();

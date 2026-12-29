@@ -488,8 +488,21 @@ public class RemoteJVMTIEnv extends RemoteHandle {
         }
     }
 
+    private volatile boolean debuggerEnabledHere;
+
     public void configureDebugger(boolean enabled) {
         executeForOutput(CommandLine.of("jvmti", enabled ? "debug.enable" : "debug.disable"));
+        debuggerEnabledHere = enabled;
+    }
+
+    /** Remove managed registrations before releasing stopped threads during a normal detach. */
+    public void closeManagedDebugger() {
+        try { clearManagedEventBreakpoints(); } catch (RuntimeException ignored) { }
+        try { clearManagedBreakpoints(); } catch (RuntimeException ignored) { }
+        try { clearManagedFieldWatches(); } catch (RuntimeException ignored) { }
+        if (debuggerEnabledHere) {
+            try { configureDebugger(false); } catch (RuntimeException ignored) { }
+        }
     }
 
     /**
