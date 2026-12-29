@@ -148,7 +148,7 @@ public final class ControllerTui {
                     else if (TuiKey.edit(state.query, key)) state.filter();
                     continue;
                 }
-                if (key == '/' && !tasks.busy()) {
+                if (key == '/' && (!tasks.busy() || state.scanning)) {
                     state.previous = state.query.toString();
                     state.editing = true;
                 } else if (key == TuiKey.ESCAPE) {
@@ -167,9 +167,9 @@ public final class ControllerTui {
                     state.pidInput = new StringBuilder();
                 } else if ((key == 'r' || key == 'R' || key == TuiKey.F5) && !tasks.busy()) {
                     requestProcessRefresh(tasks, state);
-                } else if ((key == 'c' || key == 'C' || key == TuiKey.F2) && !tasks.busy()) {
+                } else if ((key == 'c' || key == 'C' || key == TuiKey.F2) && (!tasks.busy() || state.scanning)) {
                     return Selection.cli();
-                } else if ((key == 'q' || key == 'Q' || key == TuiKey.F10) && !tasks.busy()) {
+                } else if ((key == 'q' || key == 'Q' || key == TuiKey.F10) && (!tasks.busy() || state.scanning)) {
                     return Selection.exit();
                 }
             }
@@ -183,15 +183,18 @@ public final class ControllerTui {
     }
 
     private void requestProcessRefresh(TuiTaskRunner tasks, SelectorState state) {
+        state.scanning = true;
         status = "Scanning JVM processes ...";
         tasks.submit("Scanning JVM processes ...", controller::getProcesses,
                 processes -> {
+                    state.scanning = false;
                     state.scanError = null;
                     state.all = processes;
                     state.filter();
                     status = processes.isEmpty() ? "Check JDK, user and OS (Windows and WSL are separate)" : "Ready";
                 },
                 failure -> {
+                    state.scanning = false;
                     state.scanError = "Process scan failed: " + failure.getMessage();
                     status = state.scanError;
                 });
@@ -230,6 +233,7 @@ public final class ControllerTui {
         private String previous = "";
         private StringBuilder pidInput;
         private String scanError;
+        private boolean scanning;
         private boolean editing;
         private int statusPage;
 
