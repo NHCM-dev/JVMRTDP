@@ -42,12 +42,12 @@ public class JVMProcess {
         return displayName;
     }
 
-    /** Executable image shown by the Task Manager Details tab, for example java.exe. */
+    /** Executable label. The JDK Attach provider supplies only a generic java label. */
     public String executableName() {
         return executableName;
     }
 
-    /** Visible top-level window title associated with this PID, if the process owns one. */
+    /** Legacy window title. Empty for the portable JDK provider. */
     public String windowTitle() {
         return windowTitle;
     }

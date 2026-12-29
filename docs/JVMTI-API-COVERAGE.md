@@ -1,5 +1,7 @@
 # JVMTI API Coverage
 
+[Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
+
 [English](JVMTI-API-COVERAGE.md) | [中文](JVMTI-API-COVERAGE_ZH.md)
 
 JVMRTDP exposes commonly used JVMTI diagnostics and debugging features through a native agent and Java bridge. This page describes public support by functional area and identifies capabilities limited by JVM phases or the safety model.
@@ -112,5 +114,5 @@ Close thread, object, callback, and deployment handles deterministically. Closin
 
 - The native bridge uses the Java 8 JVMTI ABI as its compatibility baseline.
 - Potential capabilities may differ across JDK distributions.
-- The JAR and native DLL should come from the same build.
-- Restart the target JVM after replacing a preloaded DLL.
+- The JAR and native library should come from the same build.
+- Restart the target JVM after replacing a preloaded library.

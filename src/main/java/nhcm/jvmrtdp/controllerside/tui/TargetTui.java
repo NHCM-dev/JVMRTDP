@@ -63,7 +63,7 @@ import java.util.function.Consumer;
 
 /** Context-oriented package browser and bytecode debugger for one attached JVM. */
 public final class TargetTui implements AutoCloseable {
-    private enum Tab {
+    enum Tab {
         BROWSE, CONTEXT, REFERENCES, FIELDS, METHODS, SOURCE, BYTECODE, DEBUG,
         STRINGS, FRAMES, LOCALS, BREAKPOINTS, THREADS
     }
@@ -163,6 +163,9 @@ public final class TargetTui implements AutoCloseable {
     private int inspectorScroll;
     private int inspectorHorizontal;
     private int statusPage;
+    private int pageRows = 1;
+    private TuiNavigator overlay;
+    private boolean editing;
     private String pagedStatus = "";
     private String status = "Opening root package...";
     private long synchronizedContextRevision = -1L;
@@ -290,6 +293,19 @@ public final class TargetTui implements AutoCloseable {
     }
 
     private TuiResult handleKey(int key) throws IOException {
+        if (overlay != null) {
+            Integer result = overlay.key(key);
+            if (result != null) {
+                overlay = null;
+                if (result >= 0) changeTab(result - tab.ordinal());
+            }
+            return null;
+        }
+        if (key == '?' || key == TuiKey.CTRL_P) {
+            overlay = key == '?' ? new TuiNavigator(shortcuts(), 0, true)
+                    : new TuiNavigator(viewNames(), tab.ordinal(), false);
+            return null;
+        }
         if (key == TuiKey.F2 || key == 'c' || key == 'C') {
             if (tasks.userOperationBusy()) { status = "Operation is still running; switch to CLI when it finishes."; return null; }
             return TuiResult.CLI;
@@ -320,8 +336,8 @@ public final class TargetTui implements AutoCloseable {
         else if (key == TuiKey.SHIFT_TAB) changeTab(-1);
         else if (key == TuiKey.UP) move(-1);
         else if (key == TuiKey.DOWN) move(1);
-        else if (key == TuiKey.PAGE_UP) move(-Math.max(1, screen.height() - 7));
-        else if (key == TuiKey.PAGE_DOWN) move(Math.max(1, screen.height() - 7));
+        else if (key == TuiKey.PAGE_UP) move(-pageRows);
+        else if (key == TuiKey.PAGE_DOWN) move(pageRows);
         else if (key == TuiKey.HOME) moveToBoundary(false);
         else if (key == TuiKey.END) moveToBoundary(true);
         else if (key == TuiKey.ENTER) activate();
@@ -3904,7 +3920,7 @@ public final class TargetTui implements AutoCloseable {
     private boolean handleInspectorNavigation(int key) {
         if (!inspectorFocused || (tab != Tab.BYTECODE && tab != Tab.DEBUG)) return false;
         List<String> lines = debuggerSidePanel();
-        int page = Math.max(1, screen.height() - 7);
+        int page = pageRows;
         if (key == 'i' || key == 'I' || key == TuiKey.ESCAPE) {
             toggleInspector();
             return true;
@@ -4320,27 +4336,19 @@ public final class TargetTui implements AutoCloseable {
         if (tasks.userOperationBusy()) { status = busyMessage(); return null; }
         final String previousStatus = status;
         StringBuilder value = new StringBuilder(initial == null ? "" : initial);
-        while (true) {
-            status = prompt + ": " + value + "  (Enter apply, Esc/Ctrl+G cancel)";
-            render();
-            int key = screen.readKey();
-            if (key == TuiKey.EOF) {
-                status = previousStatus;
-                return null;
+        editing = true;
+        try {
+            while (true) {
+                status = prompt + ": " + value + "_";
+                render();
+                int key = screen.readKey();
+                if (key == TuiKey.ENTER) return value.toString();
+                if (key == TuiKey.EOF || key == TuiKey.ESCAPE || key == TuiKey.F10) return null;
+                TuiKey.edit(value, key);
             }
-            if (key == TuiKey.ENTER) return value.toString();
-            if (key == TuiKey.ESCAPE || key == TuiKey.CTRL_C || key == TuiKey.CTRL_G
-                    || key == TuiKey.F10) {
-                status = previousStatus;
-                return null;
-            }
-            if (key == TuiKey.CTRL_U) {
-                value.setLength(0);
-                continue;
-            }
-            if (key == TuiKey.BACKSPACE || key == TuiKey.DELETE) {
-                if (value.length() > 0) value.deleteCharAt(value.length() - 1);
-            } else if (key >= 32 && key < 127) value.append((char) key);
+        } finally {
+            editing = false;
+            status = previousStatus;
         }
     }
 
@@ -4520,33 +4528,33 @@ public final class TargetTui implements AutoCloseable {
         // reverse-video block at the right edge during frequent debugger refreshes.
         int width = Math.max(1, screen.width() - 1);
         int height = Math.max(1, screen.height());
+        if (overlay != null) {
+            screen.draw(overlay.render(width, height, displayTabName(tab)));
+            return;
+        }
         List<String> output = new ArrayList<String>();
-        output.add(TerminalScreen.REVERSE + TerminalScreen.pad(title(width), width) + TerminalScreen.RESET);
+        output.add(TerminalScreen.CYAN + TerminalScreen.BOLD + TerminalScreen.pad(title(width), width) + TerminalScreen.RESET);
         boolean tabsVisible = height >= 5;
         boolean statusVisible = height >= 3;
-        boolean helpVisible = height >= 6;
-        List<String> shortcuts = helpVisible
-                ? TuiFooter.allRows(helpTokens(), width)
-                : Collections.<String>emptyList();
-        if (tabsVisible) output.add(tabsLine(width));
+        boolean helpVisible = height >= 4;
+        if (tabsVisible) output.add(TuiNavigator.tabs(viewNames(), tab.ordinal(), width));
         List<String> statusRows = Collections.emptyList();
         if (statusVisible) {
             String taskActivity = tasks.activity();
-            String activity = taskActivity.isEmpty() ? status : taskActivity;
-            if (horizontalOffsets[tab.ordinal()] > 0) {
+            String activity = editing || taskActivity.isEmpty() ? status : taskActivity;
+            if (!editing && horizontalOffsets[tab.ordinal()] > 0) {
                 activity += " | x=" + horizontalOffsets[tab.ordinal()] + "  [ / ] scroll  0 reset";
             }
             if (!activity.equals(pagedStatus)) {
                 pagedStatus = activity;
                 statusPage = 0;
             }
-            int maximumStatusRows = Math.max(1,
-                    height - output.size() - shortcuts.size() - 1);
-            statusRows = TuiFooter.statusRows(
-                    activity, width, maximumStatusRows, statusPage);
+            int maximumStatusRows = editing ? Math.max(1, height - output.size() - 2) : height >= 12 ? 2 : 1;
+            statusRows = TuiFooter.statusRows(activity, width, maximumStatusRows, editing ? -1 : statusPage);
         }
-        int reservedFooterRows = statusRows.size() + shortcuts.size();
+        int reservedFooterRows = statusRows.size() + (helpVisible ? 1 : 0);
         int bodyRows = Math.max(0, height - output.size() - reservedFooterRows);
+        pageRows = Math.max(1, bodyRows);
         if (bodyRows > 0) {
             if (tab == Tab.SOURCE) renderSource(output, width, bodyRows);
             else if (tab == Tab.BYTECODE || tab == Tab.DEBUG) renderWorkbench(output, width, bodyRows);
@@ -4556,7 +4564,9 @@ public final class TargetTui implements AutoCloseable {
             output.add(TerminalScreen.REVERSE
                     + TerminalScreen.pad(statusRow, width) + TerminalScreen.RESET);
         }
-        for (String shortcut : shortcuts) output.add(TerminalScreen.pad(shortcut, width));
+        if (helpVisible) output.add(editing
+                ? TerminalScreen.pad("Enter apply  Esc cancel  Ctrl+U clear", width)
+                : TuiNavigator.hints(width, shortcuts()));
         screen.draw(output);
     }
 
@@ -4574,14 +4584,14 @@ public final class TargetTui implements AutoCloseable {
                 + " | " + location + " | " + engine + " ";
     }
 
-    private String tabsLine(int width) {
-        StringBuilder result = new StringBuilder();
-        for (Tab value : Tab.values()) {
-            String name = width < 116 ? shortTabName(value) : displayTabName(value);
-            String label = " " + name + " ";
-            result.append(value == tab ? TerminalScreen.REVERSE + label + TerminalScreen.RESET : label);
-        }
-        return result.toString();
+    private static List<String> viewNames() {
+        List<String> names = new ArrayList<>();
+        for (Tab view : Tab.values()) names.add(displayTabName(view));
+        return names;
+    }
+
+    private List<String> shortcuts() {
+        return ViewShortcuts.forView(tab, inspectorFocused, browseUnloaded, horizontallyScrollable());
     }
 
     private static String displayTabName(Tab value) {
@@ -4590,7 +4600,12 @@ public final class TargetTui implements AutoCloseable {
 
     private void renderBrowserPane(List<String> output, int width, int bodyRows) {
         List<String> left = leftLines();
-        List<String> right = rightLines();
+        selections[tab.ordinal()] = clamp(selection(), 0, Math.max(0, left.size() - 1));
+        if (left.isEmpty()) {
+            String hint = tab == Tab.BROWSE ? "No matches. / filter   F find   J JDK"
+                    : "No entries. Ctrl+P views   ? keys";
+            left = Collections.singletonList(hint);
+        }
         if (width < 90) {
             List<String> compact = left;
             int selected = selection();
@@ -4613,7 +4628,8 @@ public final class TargetTui implements AutoCloseable {
             }
             return;
         }
-        int leftWidth = clamp(width * 38 / 100, 28, 54);
+        List<String> right = rightLines();
+        int leftWidth = clamp(width * 44 / 100, 28, 68);
         int rightWidth = Math.max(1, width - leftWidth - 3);
         int selected = selection();
         int scroll = scrolls[tab.ordinal()];
@@ -4676,7 +4692,11 @@ public final class TargetTui implements AutoCloseable {
     private List<String> leftLines() {
         List<String> result = new ArrayList<String>();
         if (tab == Tab.BROWSE) {
-            for (TuiBrowserEntry entry : visibleBrowserEntries) result.add(entry.displayName());
+            // The package catalog can contain thousands of rows. Format only those on screen.
+            return new java.util.AbstractList<String>() {
+                @Override public int size() { return visibleBrowserEntries.size(); }
+                @Override public String get(int index) { return visibleBrowserEntries.get(index).displayName(); }
+            };
         } else if (tab == Tab.CONTEXT || tab == Tab.SOURCE) {
             if (unloadedContextClass != null && tab == Tab.CONTEXT) {
                 result.add("#0 [U:C] " + unloadedContextClass.name());
@@ -4725,13 +4745,6 @@ public final class TargetTui implements AutoCloseable {
         if (tab == Tab.CONTEXT) {
             List<String> result = new ArrayList<String>(contextLines);
             if (unloadedContextClass != null) {
-                result.add("");
-                result.add("OFFLINE CONTEXT NAVIGATION");
-                addKeyHelp(result, "Tab / Shift+Tab", "Browse Fields and Methods like a loaded class");
-                addKeyHelp(result, "A", "Decompile this class without loading it");
-                addKeyHelp(result, "l", "Load/initialize this class with Class.forName");
-                addKeyHelp(result, "L", "Load/link this class without running <clinit>");
-                addKeyHelp(result, "Backspace", "Return to the unloaded package browser");
                 return result;
             }
             result.add("");
@@ -4739,13 +4752,6 @@ public final class TargetTui implements AutoCloseable {
             result.add(session.context().canAssign()
                     ? session.context().assignmentDescription() + "  (= writes a replacement)"
                     : "<read-only snapshot; select a field/array element/paused local to make it writable>");
-            result.add("");
-            result.add("STACK MANAGEMENT");
-            addKeyHelp(result, "Enter", "Move selected item to top");
-            addKeyHelp(result, "Space", "Copy selected item to top");
-            addKeyHelp(result, "S", "Swap top two items");
-            addKeyHelp(result, "Delete", "Remove selected item");
-            addKeyHelp(result, "X", "Clear context stack");
             return result;
         }
         if (tab == Tab.REFERENCES) {
@@ -4755,7 +4761,7 @@ public final class TargetTui implements AutoCloseable {
             if (reference == null) {
                 result.add("<none>");
                 result.add("");
-                result.add("Select an object Context, then press S (strong) or Shift+S (weak).");
+                result.add("Select an object Context, then press s (strong) or S (weak).");
                 result.add("In Fields, & tracks a live field slot instead of a one-time snapshot.");
                 return result;
             }
@@ -4771,12 +4777,6 @@ public final class TargetTui implements AutoCloseable {
             if (!reference.error().isEmpty()) result.add("Error:      " + reference.error());
             result.add("");
             result.add("LIVE means accessible; NULL is Java null; COLLECTED is a reclaimed weak object.");
-            addKeyHelp(result, "Enter", "Acquire a strong handle and set it as Context");
-            addKeyHelp(result, "S / Shift+S", "Save current Context strongly / weakly");
-            addKeyHelp(result, "=", "Replace this object slot or tracked field value");
-            addKeyHelp(result, "X", "Set the tracked slot/field to Java null");
-            addKeyHelp(result, "Delete", "Release this tracked reference");
-            addKeyHelp(result, "F5", "Refresh liveness and live field values");
             return result;
         }
         if (tab == Tab.STRINGS) {
@@ -4813,13 +4813,6 @@ public final class TargetTui implements AutoCloseable {
             result.add("Field hooks can read, replace, track, or open their current String value.");
             result.add("Allocation hooks stop matching creators and retain the latest matched String.");
             result.add("Method hook hits pause in Debug; Locals/Frames expose arguments and return values.");
-            addKeyHelp(result, "A", "Add a String allocation, field, or method hook");
-            addKeyHelp(result, "Enter", hook.fieldHook() || hook.allocationHook()
-                    ? "Open current/matched String as Context" : "Open last hit in Debug");
-            addKeyHelp(result, "F9", "Enable or disable this hook");
-            addKeyHelp(result, "=", "Replace a field-backed String value");
-            addKeyHelp(result, "&", "Track a field/allocation String in References");
-            addKeyHelp(result, "Delete", "Remove this hook");
             return result;
         }
         if (tab == Tab.SOURCE) return sourceLines;
@@ -4873,40 +4866,6 @@ public final class TargetTui implements AutoCloseable {
                         : member.isAbstract() ? "ABSTRACT" : "BYTECODE"));
                 result.add("Modifiers:      " + Modifier.toString(member.access()));
             }
-            result.add("");
-            result.add("SHORTCUTS");
-            addKeyHelp(result, "Enter", entry.unloaded() && entry.kind() == TuiBrowserEntry.Kind.CLASS
-                    ? "Browse this unloaded class' fields and methods"
-                    : entry.unloaded() && entry.kind() == TuiBrowserEntry.Kind.METHOD
-                            ? "Open bytecode without loading the class"
-                    : entry.kind() == TuiBrowserEntry.Kind.CLASS
-                    ? "Select this CLASS metadata context"
-                    : entry.kind() == TuiBrowserEntry.Kind.PACKAGE
-                            || entry.kind() == TuiBrowserEntry.Kind.PARENT
-                            ? "Open this package"
-                            : "Open declaring class and select member");
-            addKeyHelp(result, "Backspace", "Open parent package/context");
-            addKeyHelp(result, "f", "Find only in this displayed list");
-            addKeyHelp(result, "F", browseUnloaded
-                    ? "Search unloaded class-path classes/members"
-                    : "Search all loaded classes/members/packages");
-            addKeyHelp(result, ":", "Open an exact class/package/member target");
-            addKeyHelp(result, "l", "Class.forName and initialize a target class");
-            addKeyHelp(result, "L", "Load/link a target class without running <clinit>");
-            addKeyHelp(result, "U", browseUnloaded
-                    ? "Return to loaded classes"
-                    : "Open separate unloaded class-path catalog");
-            if (entry.unloaded() && entry.kind() == TuiBrowserEntry.Kind.METHOD) {
-                addKeyHelp(result, "F9", "Register pending BCI 0 breakpoint");
-                addKeyHelp(result, "Ctrl+E/X", "Register method entry/exit event breakpoint");
-                addKeyHelp(result, "B / S", "Open bytecode / decompile without loading");
-            } else if (entry.unloaded() && entry.kind() == TuiBrowserEntry.Kind.FIELD) {
-                addKeyHelp(result, "u / W", "Register pending field read / write watch");
-            }
-            addKeyHelp(result, "/", "Filter the current list");
-            addKeyHelp(result, "J", "Show/hide JDK runtime entries");
-            addKeyHelp(result, "[ / ]", "Scroll clipped text horizontally");
-            addKeyHelp(result, "0", "Reset horizontal position");
         } else if (tab == Tab.FIELDS) {
             if (unloadedContextClass != null) return unloadedFieldInfo();
             List<RemoteField> visible = visibleFields();
@@ -4932,17 +4891,6 @@ public final class TargetTui implements AutoCloseable {
                 } else {
                     result.add("Reading pushes the result onto the shared context stack.");
                 }
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "Enter", "Read field value");
-                addKeyHelp(result, "=", "Set this field from a literal/reference/expression");
-                addKeyHelp(result, "@", "Show/hide static fields");
-                addKeyHelp(result, "#", "Show/hide instance fields");
-                addKeyHelp(result, "f / F", "Find in list / search globally");
-                addKeyHelp(result, "U", "Toggle field-read watchpoint");
-                addKeyHelp(result, "W", "Toggle field-write watchpoint");
-                addKeyHelp(result, "[ / ]", "Scroll clipped text horizontally");
-                addKeyHelp(result, "0", "Reset horizontal position");
             }
         } else if (tab == Tab.METHODS) {
             if (unloadedContextClass != null) return unloadedMethodInfo();
@@ -4981,20 +4929,6 @@ public final class TargetTui implements AutoCloseable {
                 if (contextClass != null && !method.declaringClass().equals(contextClass.className())) {
                     result.add("Inherited: bytecode/decompilation uses the declaring class above.");
                 }
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "H", "Hide/show unoverridden Object methods");
-                addKeyHelp(result, "K", "Show/hide <init> and <clinit>");
-                addKeyHelp(result, "Enter / B", "Open method bytecode");
-                addKeyHelp(result, "x / X", "Invoke virtually / exact declaring implementation");
-                addKeyHelp(result, "@", "Show/hide static methods");
-                addKeyHelp(result, "#", "Show/hide virtual methods");
-                addKeyHelp(result, "f / F", "Find in list / search globally");
-                addKeyHelp(result, "F9", "Toggle entry breakpoint at BCI 0");
-                addKeyHelp(result, "S", "Decompile selected method");
-                addKeyHelp(result, "A", "Decompile context class");
-                addKeyHelp(result, "[ / ]", "Scroll clipped text horizontally");
-                addKeyHelp(result, "0", "Reset horizontal position");
             }
         } else if (tab == Tab.FRAMES) {
             result.add("STACK FRAMES (" + debuggerFrames.size() + ")");
@@ -5024,15 +4958,6 @@ public final class TargetTui implements AutoCloseable {
                 if (frame.isNative()) {
                     result.add("Select the nearest Java/application frame below this native frame.");
                 }
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "Enter", "Open this frame's bytecode and BCI");
-                addKeyHelp(result, "B", "Open this frame in Bytecode at its BCI");
-                addKeyHelp(result, "S", "Decompile this frame and highlight its BCI line");
-                addKeyHelp(result, "G", "Jump to this frame's current execution point");
-                addKeyHelp(result, "M", "Read locals for this paused/live-sampled frame");
-                addKeyHelp(result, "F9", "Set a persistent breakpoint after opening bytecode");
-                addKeyHelp(result, "T", "Return to all JVM threads");
             }
         } else if (tab == Tab.LOCALS) {
             result.add("FRAME " + debuggerFrameDepth + " LOCALS");
@@ -5052,14 +4977,6 @@ public final class TargetTui implements AutoCloseable {
                 result.add("Value:      " + (local.available()
                         ? local.value() == null ? "null" : local.value().displayValue()
                         : "<" + local.error() + ">"));
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "Enter", "Push this local value onto Context");
-                addKeyHelp(result, "=", debuggerState != null && debuggerState.paused()
-                        ? "Set this paused local" : "Live-sampled locals are read-only");
-                addKeyHelp(result, "G", "Return to selected execution frame BCI");
-                addKeyHelp(result, "Tab", "Frames selects another stack depth");
-                addKeyHelp(result, "T", "Open JVM threads");
             }
         } else if (tab == Tab.BREAKPOINTS) {
             result.add("MANAGED BREAKPOINTS (" + breakpoints.size() + ")");
@@ -5076,11 +4993,6 @@ public final class TargetTui implements AutoCloseable {
                         ? "all instances" : "current object"));
                 result.add("State:      enabled"
                         + (isCurrentBreakpoint(breakpoint) ? " / CURRENT STOP" : ""));
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "Enter", "Open bytecode at this breakpoint");
-                addKeyHelp(result, "F9 / Delete", "Clear selected breakpoint");
-                addKeyHelp(result, "A", "Clear all managed breakpoints");
             }
         } else if (tab == Tab.THREADS) {
             RemoteJvmtiThread thread = selectedDebuggerThread();
@@ -5105,16 +5017,6 @@ public final class TargetTui implements AutoCloseable {
                 }
                 result.add("");
                 result.add("Breakpoint/watchpoint hits automatically open their current BCI.");
-                result.add("");
-                result.add("SHORTCUTS");
-                addKeyHelp(result, "Enter / F6", stop == null
-                        ? "Pause and follow this thread" : "Open this stop in Debug");
-                addKeyHelp(result, "G", "Open current stop in Debug");
-                addKeyHelp(result, "F7", "Execute one bytecode while paused");
-                addKeyHelp(result, "Shift+F7", "Run until the current Java frame returns");
-                addKeyHelp(result, "F8", "Continue this thread");
-                addKeyHelp(result, "[ / ]", "Scroll clipped text horizontally");
-                addKeyHelp(result, "0", "Reset horizontal position");
             }
         }
         return result;
@@ -5139,15 +5041,6 @@ public final class TargetTui implements AutoCloseable {
         result.add("State:       UNLOADED; metadata read from " + unloadedContextClass.origin());
         result.add("");
         result.add("Runtime values exist after class preparation; current offline actions are watches/decompile.");
-        result.add("");
-        result.add("SHORTCUTS");
-        addKeyHelp(result, "U / W", "Toggle pending field-read / field-write watch");
-        addKeyHelp(result, "@ / #", "Show/hide static / instance fields");
-        addKeyHelp(result, "f / F", "Find in list / search unloaded catalog");
-        addKeyHelp(result, "A", "Decompile owning class without loading it");
-        addKeyHelp(result, "l", "Load/initialize owning class with Class.forName");
-        addKeyHelp(result, "L", "Load/link owning class without running <clinit>");
-        addKeyHelp(result, "Backspace", "Return to unloaded package browser");
         return result;
     }
 
@@ -5170,22 +5063,7 @@ public final class TargetTui implements AutoCloseable {
         result.add("Implementation: " + (method.isNative() ? "NATIVE"
                 : method.isAbstract() ? "ABSTRACT" : "BYTECODE"));
         result.add("State:         UNLOADED; bytecode is read offline");
-        result.add("");
-        result.add("SHORTCUTS");
-        addKeyHelp(result, "Enter / B", "Open bytecode without loading the class");
-        addKeyHelp(result, "S", "Decompile selected method without loading it");
-        addKeyHelp(result, "A", "Decompile owning class without loading it");
-        addKeyHelp(result, "F9", method.isNative() || method.isAbstract()
-                ? "Toggle pending method-entry event breakpoint" : "Toggle pending BCI 0 breakpoint");
-        addKeyHelp(result, "Ctrl+E / Ctrl+X", "Toggle method-entry / method-exit event breakpoint");
-        addKeyHelp(result, "@ / #", "Show/hide static / virtual methods");
-        addKeyHelp(result, "K", "Show/hide <init> and <clinit>");
-        addKeyHelp(result, "Backspace", "Return to unloaded package browser");
         return result;
-    }
-
-    private static void addKeyHelp(List<String> lines, String key, String description) {
-        lines.add(String.format(Locale.ROOT, "%-11s %s", key, description));
     }
 
     private void renderWorkbench(List<String> output, int width, int bodyRows) {
@@ -5461,27 +5339,6 @@ public final class TargetTui implements AutoCloseable {
             result.add("RECENT ERRORS");
             for (String error : errors) result.add("! " + error);
         }
-        result.add("");
-        result.add("TOOLS");
-        addKeyHelp(result, "I", "Open full information view");
-        addKeyHelp(result, "T", "Open all JVM threads");
-        addKeyHelp(result, "F4", "Toggle live RUNNING-thread sampling");
-        addKeyHelp(result, "Tab", "Open Frames to inspect native callers");
-        addKeyHelp(result, "G", "Jump to current execution BCI");
-        addKeyHelp(result, "Y", "Continue all stopped threads");
-        addKeyHelp(result, "*", session.debugger().active()
-                ? "Restore analysis-freeze thread states" : "Freeze eligible threads for analysis");
-        addKeyHelp(result, "F9", "Toggle normal breakpoint at selected BCI");
-        addKeyHelp(result, "Shift+F9", "Toggle breakpoint for current object only");
-        addKeyHelp(result, "F7", "Step one bytecode");
-        addKeyHelp(result, "Shift+F7", "Step out to the caller");
-        addKeyHelp(result, "F8", "Continue selected thread");
-        addKeyHelp(result, "Ctrl+R", "Force the paused Java frame to return");
-        addKeyHelp(result, "Ctrl+X", "Toggle pause on all thrown exceptions");
-        addKeyHelp(result, "/", "Search current bytecode/debug view");
-        addKeyHelp(result, "S", "Decompile current method");
-        addKeyHelp(result, "[ / ]", "Scroll clipped text horizontally");
-        addKeyHelp(result, "0", "Reset horizontal position");
         return result;
     }
 
@@ -5497,63 +5354,6 @@ public final class TargetTui implements AutoCloseable {
             }
             result.add(entry.action().name() + " " + entry.threadName() + ": " + entry.detail());
         }
-    }
-
-    private List<String> helpTokens() {
-        List<String> result = new ArrayList<String>();
-        if (inspectorFocused) {
-            Collections.addAll(result, "[ / ] Horizontal", "0 Reset", "I/Esc Bytecode",
-                    "Up/Down Info", "PgUp/PgDn Page", "Home/End Edge",
-                    "F7 Step", "F8 Run", "F2 CLI", "Q Back");
-            return result;
-        }
-        Collections.addAll(result, "[ / ] Horizontal", "0 Reset", "l Initialize", "L Load No-Init",
-                "M Locals", "Z Breakpoints");
-        if (tab == Tab.BROWSE) Collections.addAll(result,
-                "/ Filter", "f Find List", "F Global Find", ": Exact", "P Package", "J JDK",
-                browseUnloaded ? "U Loaded Classes" : "U Unloaded Classes", "a Arrays",
-                "A Class Decompile", "B Method Bytecode", "F9 Pending Break", "Backspace Parent");
-        else if (tab == Tab.FIELDS) Collections.addAll(result,
-                "/ Filter", "f Find List", "F Global Find", "@ Static", "# Instance", "Enter Read", "= Set",
-                "& Track Ref", "; String Hook", "U Break Read", "W Break Write",
-                "A Class Decompile", "Backspace Context", "D Dump");
-        else if (tab == Tab.REFERENCES) Collections.addAll(result,
-                "Enter Context", "S Save Strong", "Shift+S Save Weak", "= Replace", "X Set Null",
-                "Delete Release", "F5 Refresh");
-        else if (tab == Tab.METHODS) Collections.addAll(result,
-                "/ Filter", "f Find List", "F Global Find", "@ Static", "# Virtual",
-                "H Hide Object", "K <init>/<clinit>", "x/X Invoke/Exact", "Enter/B Bytecode",
-                "F9 Break", "Shift+F9 Object Break", "Ctrl+E Entry Event", "Ctrl+X Exit Event",
-                "S Method Decompile", "A Class Decompile");
-        else if (tab == Tab.SOURCE) Collections.addAll(result,
-                "G Current Frame", "Enter Bytecode", "/ Search", "n/N Match", "g Line", "F9 Break", "Shift+F9 Object Break",
-                "A Class Decompile", "O Export");
-        else if (tab == Tab.BYTECODE) Collections.addAll(result,
-                "G Current Frame", "/ Search", "n/N Match", "g BCI/Line", "+ Insert ASM", "- Delete ASM", "~ Replace ASM",
-                "| Try/Catch", "F3 Flush Edits", "Shift+F3 Discard Edits", "F9 Break", "Shift+F9 Object Break", "S Method Decompile",
-                "V Range Decompile", "A Class Decompile", "I Info");
-        else if (tab == Tab.DEBUG) Collections.addAll(result,
-                "T Threads", "G Current", "+ Insert ASM", "- Delete ASM", "~ Replace ASM", "| Try/Catch",
-                "F3 Flush Edits", "Shift+F3 Discard Edits", "F4 Live Follow", "F9 Break", "Shift+F9 Object Break", "F7 Step", "Shift+F7 Step Out", "F8 Run", "Ctrl+R Force Return", "Ctrl+X Exceptions", "Y Run All", "* Freeze/Thaw",
-                "/ Search", "S Method Decompile", "V Range Decompile", "A Class Decompile", "I Info");
-        else if (tab == Tab.STRINGS) Collections.addAll(result,
-                "A Add Hook", "Enter Open", "F9 Enable/Disable/Rearm", "= Replace Field",
-                "& Track Value", "Delete Remove", "F5 Refresh Hits");
-        else if (tab == Tab.FRAMES) Collections.addAll(result,
-                "Enter Debug Frame", "B Frame Bytecode", "S Frame Decompile", "G Frame BCI",
-                "M Frame Locals", "T Threads", "F4 Live Follow", "* Freeze/Thaw", "F5 Refresh");
-        else if (tab == Tab.LOCALS) Collections.addAll(result,
-                "Enter To Context", "= Set Paused Local", "G Current BCI", "T Threads", "F4 Live Follow", "F5 Refresh");
-        else if (tab == Tab.BREAKPOINTS) Collections.addAll(result,
-                "Enter Open", "F9/Delete Clear", "A Clear All", "G Current BCI");
-        else if (tab == Tab.THREADS) Collections.addAll(result,
-                "Enter/F6 Pause", "G Open Stop", "F7 Step", "Shift+F7 Step Out", "F8 Run",
-                "T Next", "F5 Refresh", "Y Run All", "* Freeze/Thaw");
-        else Collections.addAll(result, "= Set Source", "A Class Decompile", "Backspace Context", "D Dump", "O Export");
-        Collections.addAll(result, "Up/Down Move", "PgUp/PgDn Page", "Home/End Edge",
-                horizontallyScrollable() ? "Left/Right Scroll" : "Left/Right Tab",
-                "Tab/Shift+Tab View", "Ctrl+Left/Right Tab", "Enter Open", "F2 CLI", "Q Back");
-        return result;
     }
 
     private String fieldLabel(RemoteField field) {
@@ -5637,25 +5437,6 @@ public final class TargetTui implements AutoCloseable {
 
     private static String instructionText(BytecodeInstruction instruction) {
         return String.format("%-16s %s", instruction.mnemonic(), instruction.operands());
-    }
-
-    private static String shortTabName(Tab value) {
-        switch (value) {
-            case BROWSE: return "brw";
-            case CONTEXT: return "ctx";
-            case REFERENCES: return "ref";
-            case FIELDS: return "fld";
-            case METHODS: return "mth";
-            case SOURCE: return "dec";
-            case BYTECODE: return "bc";
-            case DEBUG: return "dbg";
-            case STRINGS: return "str";
-            case FRAMES: return "frm";
-            case LOCALS: return "loc";
-            case BREAKPOINTS: return "bp";
-            case THREADS: return "thr";
-            default: return value.name().toLowerCase(Locale.ROOT);
-        }
     }
 
     private static String safeFileName(String value) {

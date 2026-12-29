@@ -621,7 +621,7 @@ public class NativeAgent {
     private static RuntimeInfo initialize() {
         try {
             if (!Boolean.getBoolean("jvmrtdp.native.preloaded")) {
-                DLLSupport.loadDllFromJar(DLLSupport.AGENT_RESOURCE);
+                DLLSupport.loadAgent();
             }
             return new RuntimeInfo(true, NativeRuntimeBridge.version(), NativeRuntimeBridge.jvmtiVersion(), "");
         } catch (RuntimeException exception) {

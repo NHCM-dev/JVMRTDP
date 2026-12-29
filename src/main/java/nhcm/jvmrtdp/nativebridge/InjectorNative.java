@@ -5,6 +5,8 @@ import nhcm.jvmrtdp.tools.DLLSupport;
 import java.nio.file.Path;
 import java.time.Duration;
 
+/** Legacy Windows-only ABI, excluded from the portable distribution. */
+@Deprecated
 public class InjectorNative {
     // Kept alongside the native registration table so binding changes remain explicit.
     public static final String BINDING_CLASS = "nhcm/jvmrtdp/nativebridge/InjectorNative";
@@ -21,7 +23,7 @@ public class InjectorNative {
         }
         synchronized (InjectorNative.class) {
             if (instance == null) {
-                DLLSupport.loadDllFromJar(DLLSupport.INJECTOR_RESOURCE);
+                DLLSupport.loadDllFromJar("/natives/windows-x86_64/jvmrtdp-injector.dll");
                 instance = new InjectorNative();
             }
             return instance;

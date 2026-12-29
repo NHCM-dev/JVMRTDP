@@ -1,6 +1,7 @@
 package nhcm.jvmrtdp.api;
 
 import nhcm.jvmrtdp.controllerside.InteractiveCli;
+import nhcm.jvmrtdp.api.tools.JvmTools;
 import nhcm.jvmrtdp.controllerside.RemoteContext;
 import nhcm.jvmrtdp.controllerside.RemoteOperations;
 import nhcm.jvmrtdp.controllerside.RemoteWorkspace;
@@ -94,6 +95,12 @@ public final class JvmRtdpSession implements AutoCloseable {
     public String nativeDescription() {
         ensureOpen();
         return server.nativeDescription();
+    }
+
+    /** Read-only diagnostic tools bound to this session. Closing the session invalidates runtime queries. */
+    public JvmTools tools() {
+        ensureOpen();
+        return new JvmTools().withRuntime(() -> jni().statistics());
     }
 
     /** Executes any context-oriented CLI command and captures its output. */

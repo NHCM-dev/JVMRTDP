@@ -1,17 +1,21 @@
 # JVMRTDP 命令参考
 
+[文档目录](README.md) · [连接与排障](OPERATIONS.md) · [模型指南](LLM.md)
+
 [English](COMMANDS.md) | [中文](COMMANDS_ZH.md)
 
 本文档说明 JVMRTDP 2.2.0 的 TUI、命令行和调试命令。示例中的 `<pid>`、`<class>`、`<method>` 和 `<file>` 均为占位符。
 
 ## 1. 基本约定
 
-- 启动后默认进入 TUI；使用 `--cli` 直接进入命令行。
+- 交互终端默认进入 TUI，可用 `--cli` 进入命令行。管道输入会自动进入 CLI 并隐藏提示符。
 - 控制端提示符为 `jvmrtdp>`。
 - 连接后提示符为 `target[<pid>|<context>]>`。
 - 含空格或 JVM 描述符的参数建议使用双引号。
 - 类名通常使用 `com.example.Type`；描述符使用 JVM 格式，例如 `([Ljava/lang/String;)V`。
 - `help` 显示当前上下文可用命令，`help syntax` 显示值表达式语法。
+
+[工具与接入指南](TOOLS_ZH.md) · `tool` / `tools` / `check` / `mcp` / `ask`
 
 ## 2. 启动与会话
 
@@ -24,6 +28,8 @@ java -jar JVMRTDP-2.2.0.jar --cli
 
 ```text
 ps | list
+tools [--snapshot file] [--class-file file]
+tool <name> [key=value ...]
 attach <pid>
 inject <pid>
 tui
@@ -36,6 +42,8 @@ exit | quit
 
 ```text
 help [syntax]
+tools
+tool runtime_stats
 back
 tui
 version
@@ -46,7 +54,7 @@ exit
 
 ## 3. TUI 快捷键
 
-页脚始终按当前视图显示有效操作。CLI 与 TUI 是同一目标会话的两种交互方式，切换时会保留上下文和 TUI 的分析、调试视图。常用按键如下：
+进程页面按 `/` 过滤，`Enter` 应用，`Esc` 清除。进入目标后按 `Ctrl+P` 查找视图，按 `?` 搜索当前快捷键，按 `!` 查看下一页状态。CLI 与 TUI 是同一目标会话的两种交互方式，切换时会保留上下文和 TUI 的分析、调试视图。常用按键如下：
 
 | 按键 | 操作 |
 | --- | --- |
@@ -147,7 +155,7 @@ references release <name|all>
 
 `refs` 是 `references` 的别名。对象快照可使用强引用或弱引用；字段条目会在刷新时重新读取实例或静态字段。状态包括 `LIVE`、`NULL`、`COLLECTED`、`RELEASED` 和 `ERROR`。托管引用可在值表达式中写作 `$name` 或 `&name`。
 
-TUI 的 `references` 页中，`Enter` 打开为 Context，`S`/`Shift+S` 强/弱保存当前对象，`=` 替换，`X` 写入 null，`Delete` 释放，`F5` 刷新。
+TUI 的 `references` 页中，`Enter` 打开为 Context，`s`/`S` 强/弱保存当前对象，`=` 替换，`X` 写入 null，`Delete` 释放，`F5` 刷新。
 
 ### 4.2 String Hook
 
@@ -312,6 +320,12 @@ bytecode delete <class> <method> <descriptor> <from-bci> [to-bci]
 bytecode <returns-insert|returns-replace> <class> <method> <descriptor> <assembly>
 bytecode intercept-return <class> <method> <descriptor> <hook-class> <hook-method>
 bytecode patch-file <class> <file> [--preview] [--out <class-file>]
+bytecode status [class]
+bytecode flush [class|--all]
+bytecode discard [class|--all]
+bytecode handlers <class> <method> <descriptor>
+bytecode handler-add <class> <method> <descriptor> <start-bci> <end-bci> <handler-bci> [type|any]
+bytecode handler-delete <class> <method> <descriptor> <index>
 bytecode <undo|redo> <class>
 ```
 
@@ -343,7 +357,9 @@ delete|other|()V|4|9
 returns-insert|compute|(J)J|DUP2 ;; INVOKESTATIC example/Trace onLong (J)V
 ```
 
-`--preview` 只验证并生成字节，不安装；`--out` 保存生成的 class。改写会重新计算 stack-map frame 和 max，再执行一次 JVMTI 类重定义。重定义前失败不会修改目标类；受管断点会清除并按新 BCI 恢复。HotSpot 的类结构限制仍然适用，已经执行中的 frame 可能继续运行旧字节码，应再次调用方法来稳定观察新结果。
+编辑命令和补丁文件共享按类暂存的修改。先用 `bytecode status` 检查，再用 `bytecode flush` 提交或 `bytecode discard` 放弃。Bytecode 和 Debug 视图中，`+` 插入、`-` 删除、`~` 替换，`F3` 提交整类，`Shift+F3` 放弃。按 `S` 从 BCI 跳到反编译行，`Enter` 返回对应 BCI，`V` 查看一段 BCI 的反编译结果。
+
+`--preview` 仅验证并生成字节，`--out` 保存生成的 class。提交时会重新计算 stack-map frame 和 max，再执行一次 JVMTI 类重定义。重定义前失败不会修改目标类；受管断点会清除并按新 BCI 恢复。HotSpot 的类结构限制仍然适用，已经执行中的 frame 可能继续运行旧字节码，应再次调用方法来稳定观察新结果。
 
 ## 9. 调试器
 
@@ -503,7 +519,7 @@ jvmti gc
 jvmti properties
 ```
 
-动态注入位于 `LIVE` 阶段，只能添加 JVM 仍报告为 potential 的 capability。完整覆盖情况见 [JVMTI API 覆盖范围](JVMTI-API-COVERAGE_ZH.md)。
+动态连接位于 `LIVE` 阶段，只能添加 JVM 仍报告为 potential 的 capability。完整覆盖情况见 [JVMTI API 覆盖范围](JVMTI-API-COVERAGE_ZH.md)。
 
 ## 11. Java 部署与回调
 
@@ -572,14 +588,15 @@ session.stringHooks()
 - `NATIVE_METHOD`：当前帧为原生方法，没有 Java 局部变量或 BCI。
 - `OPAQUE_FRAME`：当前帧不能执行所请求的栈操作。
 - `INVALID_SLOT` / `TYPE_MISMATCH`：局部变量槽无效、已经失活或类型不匹配。
-## 新增调试事件与控制
 
-启动时可在控制端连接前暂停：
+## 15. 启动时暂停与调试事件
+
+以下参数可让目标在控制端连接前暂停。请保留[平台对应的文件名](BUILD.md)，将占位符替换为绝对路径。
 
 ```text
--agentpath:agent.dll=break-entry=类#方法#描述符
--agentpath:agent.dll=break-exit=类#方法#描述符
--agentpath:agent.dll=break-exception=异常类通配符
+-agentpath:<动态库绝对路径>=break-entry=类#方法#描述符
+-agentpath:<动态库绝对路径>=break-exit=类#方法#描述符
+-agentpath:<动态库绝对路径>=break-exception=异常类通配符
 ```
 
 多个 agent 选项用逗号分隔。运行时命令：

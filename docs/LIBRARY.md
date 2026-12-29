@@ -1,5 +1,7 @@
 # JVMRTDP Java Library Guide
 
+[Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
+
 [English](LIBRARY.md) | [中文](LIBRARY_ZH.md)
 
 JVMRTDP can be embedded in another Java application through the public API in `nhcm.jvmrtdp.api`. The build also continues to produce the standalone executable JAR used by the CLI and TUI.
@@ -37,13 +39,17 @@ Maven:
 </dependency>
 ```
 
-For a local file dependency, use `build/libs/jvmrtdp-2.2.0-library.jar`. The library artifact contains JVMRTDP classes, native Windows x64 components, and decompiler implementations. Maven/Gradle metadata supplies ASM and JLine; file-based consumers must add `asm-tree` and `asm-util` when using bytecode APIs and JLine when using terminal controller classes. The standalone `build/libs/JVMRTDP-2.2.0.jar` remains a self-contained executable.
+For a local file dependency, use `build/libs/jvmrtdp-2.2.0-library.jar`. The library artifact contains JVMRTDP classes, the agent libraries selected at [build time](BUILD.md#portable), and decompiler implementations. Maven/Gradle metadata supplies ASM, Gson 2.14.0 and JLine; file-based consumers must add `asm-tree` and `asm-util` when using bytecode APIs and JLine when using terminal controller classes. The standalone `build/libs/JVMRTDP-2.2.0.jar` remains a self-contained executable.
 
 Published artifacts include the library JAR, sources, Javadocs, and Maven POM. The automatic module name is `nhcm.jvmrtdp`.
 
 A compilable example is available at [`examples/library/LibraryExample.java`](../examples/library/LibraryExample.java).
 
+[Tools and integrations](TOOLS.md) · `JvmTools` / `JvmRtdpSession.tools()` / `McpServer` / `DiagnosticChat`
+
 ## 2. Discover Processes
+
+Discovery uses JDK Attach. The portable provider omits window titles and reports architecture as `unknown` during discovery. The target JVM selects its own native resource when the agent starts. On Linux and macOS publish with `sh gradlew publishToMavenLocal`.
 
 ```java
 import nhcm.jvmrtdp.api.JvmProcessInfo;
@@ -52,7 +58,7 @@ import nhcm.jvmrtdp.api.JvmRtdpClient;
 try (JvmRtdpClient client = JvmRtdpClient.open()) {
     for (JvmProcessInfo process : client.processes()) {
         System.out.printf("%d  %s  %s%n",
-                process.pid(), process.architecture(), process.displayName());
+                process.pid(), process.uptime(), process.displayName());
     }
 }
 ```
@@ -485,7 +491,7 @@ Capabilities depend on the JVM phase. Use `-agentpath` at target startup when an
 
 ## 10. Errors
 
-- Process discovery and injection may throw `InjectionException` or platform/native loading errors.
+- Process discovery and attachment may throw `InjectionException` or platform/native loading errors.
 - Embedded commands return `JvmRtdpCommandResult`; call `requireSuccess()` for exception-based handling.
 - Direct typed APIs throw runtime exceptions for target errors, missing members, invalid handles, and unsupported JVMTI operations.
 - Always use try-with-resources for clients, sessions, and closeable remote handles.

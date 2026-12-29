@@ -23,21 +23,27 @@ public class JavaTypeNames {
     }
 
     public static List<String> parameterTypes(String methodDescriptor) {
-        requireMethod(methodDescriptor);
         List<String> result = new ArrayList<String>();
-        int offset = 1;
-        while (methodDescriptor.charAt(offset) != ')') {
-            ParseResult parameter = parse(methodDescriptor, offset);
-            result.add(parameter.type);
-            offset = parameter.next;
-        }
+        parseMethod(methodDescriptor, result);
         return Collections.unmodifiableList(result);
     }
 
     public static String returnType(String methodDescriptor) {
+        return parseMethod(methodDescriptor, null);
+    }
+
+    private static String parseMethod(String methodDescriptor, List<String> parameters) {
         requireMethod(methodDescriptor);
-        int end = methodDescriptor.indexOf(')');
-        return parse(methodDescriptor, end + 1).type;
+        int offset = 1;
+        while (offset < methodDescriptor.length() && methodDescriptor.charAt(offset) != ')') {
+            ParseResult parameter = parse(methodDescriptor, offset);
+            if ("void".equals(parameter.type)) throw new IllegalArgumentException("Invalid void parameter");
+            if (parameters != null) parameters.add(parameter.type);
+            offset = parameter.next;
+        }
+        ParseResult result = parse(methodDescriptor, offset + 1);
+        if (result.next != methodDescriptor.length()) throw new IllegalArgumentException("Invalid return type");
+        return result.type;
     }
 
     private static void requireMethod(String descriptor) {
@@ -58,6 +64,7 @@ public class JavaTypeNames {
         }
         if (offset >= descriptor.length()) throw new IllegalArgumentException("Invalid JVM descriptor: " + descriptor);
         char kind = descriptor.charAt(offset++);
+        if (arrays > 255 || (arrays > 0 && kind == 'V')) throw new IllegalArgumentException("Invalid array type");
         String type;
         switch (kind) {
         case 'V': type = "void"; break;
@@ -71,8 +78,13 @@ public class JavaTypeNames {
         case 'D': type = "double"; break;
         case 'L':
             int end = descriptor.indexOf(';', offset);
-            if (end < 0) throw new IllegalArgumentException("Invalid JVM descriptor: " + descriptor);
-            type = descriptor.substring(offset, end).replace('/', '.');
+            if (end <= offset) throw new IllegalArgumentException("Invalid JVM descriptor: " + descriptor);
+            String name = descriptor.substring(offset, end);
+            if (name.contains(".") || name.contains("[") || name.contains("//")
+                    || name.startsWith("/") || name.endsWith("/")) {
+                throw new IllegalArgumentException("Invalid class name in descriptor");
+            }
+            type = name.replace('/', '.');
             offset = end + 1;
             break;
         default:

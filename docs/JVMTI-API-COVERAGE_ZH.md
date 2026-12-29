@@ -1,5 +1,7 @@
 # JVMTI API 覆盖范围
 
+[文档目录](README.md) · [连接与排障](OPERATIONS.md) · [模型指南](LLM.md)
+
 [English](JVMTI-API-COVERAGE.md) | [中文](JVMTI-API-COVERAGE_ZH.md)
 
 JVMRTDP 通过原生代理和 Java 桥接层提供常用 JVMTI 诊断与调试能力。本页按功能组说明公开支持范围，以及受 JVM 阶段或安全模型限制的能力。
@@ -7,7 +9,7 @@ JVMRTDP 通过原生代理和 Java 桥接层提供常用 JVMTI 诊断与调试�
 ## Capability 模型
 
 - 代理启动时会在 `OnLoad` 阶段请求可用能力。
-- 动态注入发生在 `LIVE` 阶段，只能获取 JVM 仍报告为 potential 的能力。
+- 动态连接发生在 `LIVE` 阶段，只能获取 JVM 仍报告为 potential 的能力。
 - `jvmti capability add <name...>` 使用标准 `AddCapabilities`。
 - `jvmti capability relinquish <name...>` 使用标准 `RelinquishCapabilities`。
 - 不修改 HotSpot 内部 capability 表，也不承诺绕过 JVM 阶段限制。
@@ -109,5 +111,5 @@ try (JvmRtdpClient client = JvmRtdpClient.open();
 
 - 原生桥接以 Java 8 JVMTI ABI 为兼容基线。
 - 不同 JDK 发行版可能提供不同的 potential capability。
-- JAR 与原生 DLL 应来自同一次构建。
-- 替换预加载的 DLL 后必须重启目标 JVM。
+- JAR 与动态库 应来自同一次构建。
+- 替换预加载的动态库 后必须重启目标 JVM。

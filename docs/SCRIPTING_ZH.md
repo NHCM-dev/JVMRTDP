@@ -1,5 +1,7 @@
 # JVMRTDP 脚本指南
 
+[文档目录](README.md) · [连接与排障](OPERATIONS.md) · [模型指南](LLM.md)
+
 [English](SCRIPTING.md) | [中文](SCRIPTING_ZH.md)
 
 JVMRTDP 支持顺序执行命令的批处理文件，以及包含变量和分支的 `.jrd` 工作流脚本。
@@ -18,9 +20,11 @@ script workflow.jrd
 
 两种格式均使用 UTF-8。空行和以 `#` 开头的行会被忽略，不支持行尾注释。
 
+用 `java -jar build/libs/JVMRTDP-2.2.0.jar check workflow.jrd` 离线检查指令与跳转标签。解析器会在执行前拒绝重复的 switch 分支和未定义的跳转目标。
+
 ## 2. 引号
 
-含空格的参数使用双引号。支持 `\n`、`\r`、`\t`、`\\` 和 `\"`。
+含空格的参数使用双引号。支持 `\\` 和 `\"`，其他反斜杠序列原样保留。
 
 ```text
 value message string "hello world"

@@ -35,7 +35,7 @@ public final class TerminalScreen implements AutoCloseable {
     private int lastFrameWidth = -1;
     private int lastFrameHeight = -1;
 
-    private TerminalScreen(Terminal terminal) {
+    TerminalScreen(Terminal terminal) {
         this.terminal = terminal;
         this.original = terminal.getAttributes();
         terminal.enterRawMode();
@@ -200,15 +200,18 @@ public final class TerminalScreen implements AutoCloseable {
         int width = Math.max(1, width() - 1);
         int height = height();
         if (width == lastFrameWidth && height == lastFrameHeight && lines.equals(lastFrame)) return;
+        List<String> previous = width == lastFrameWidth && height == lastFrameHeight
+                ? lastFrame : Collections.<String>emptyList();
         lastFrame = new ArrayList<String>(lines);
         lastFrameWidth = width;
         lastFrameHeight = height;
-        output.print("\033[?25l\033[H");
+        output.print("\033[?25l");
         for (int row = 0; row < height; row++) {
             String line = row < lines.size() ? lines.get(row) : "";
+            if (row < previous.size() && line.equals(previous.get(row))) continue;
+            output.print("\033[" + (row + 1) + ";1H");
             output.print(cropAnsi(line, width));
             output.print(RESET + "\033[K");
-            if (row + 1 < height) output.print("\r\n");
         }
         terminal.flush();
     }

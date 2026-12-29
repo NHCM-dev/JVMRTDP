@@ -1,5 +1,7 @@
 # JVMRTDP Java API Reference
 
+[Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
+
 [English](JAVA-API.md) | [中文](JAVA-API_ZH.md)
 
 This is the practical reference for embedding JVMRTDP 2.2.0. It complements the generated
@@ -541,7 +543,7 @@ capability, object, frame or method does not support the operation. Consult
 ## 16. Error and lifecycle checklist
 
 - Check `session.nativeAvailable()` before native-only work and inspect `nativeDescription()` when
-  the controller JAR and target DLL may be mismatched.
+  the controller JAR and target library may be mismatched.
 - Use `JvmRtdpCommandResult.requireSuccess()` for exception-style command handling.
 - Close every caller-owned target object returned from a read, call, construct, local, debugger
   state, thread list or tag lookup.

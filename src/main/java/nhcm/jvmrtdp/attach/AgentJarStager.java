@@ -11,9 +11,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
 /**
- * Copies the agent JAR outside the project before injection.
+ * Stages an immutable copy for the JDK Attach provider.
  *
- * <p>URLClassLoader keeps its JAR open on Windows while agent classes are alive. Loading an
+ * <p>The target JVM can keep its JAR open on Windows while agent classes are alive. Loading an
  * immutable, content-addressed staging copy prevents the target process from locking the user's
  * original JVMRTDP.jar.</p>
  */
@@ -31,7 +31,11 @@ public class AgentJarStager {
         try {
             byte[] content = Files.readAllBytes(source);
             String hash = sha256(content);
-            Path directory = Paths.get(System.getProperty("java.io.tmpdir"), DIRECTORY_NAME, hash);
+            // A shared Unix /tmp is unsuitable for a predictable, reusable agent path.
+            Path cache = java.io.File.separatorChar == '\\'
+                    ? Paths.get(System.getProperty("java.io.tmpdir"))
+                    : Paths.get(System.getProperty("user.home"), ".cache");
+            Path directory = cache.resolve(DIRECTORY_NAME).resolve(hash);
             Path staged = directory.resolve("JVMRTDP-agent.jar");
             Files.createDirectories(directory);
             if (isExpected(staged, content)) return staged;

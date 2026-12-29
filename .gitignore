@@ -8,6 +8,11 @@ bin/
 # Generated native binaries and symbols
 /natives/
 *.dll
+*.dylib
+*.so
+*.o
+/cmake-build-*/
+/CMakeUserPresets.json
 *.exe
 *.exp
 *.ilk
@@ -68,4 +73,5 @@ Desktop.ini
 *.jfr
 hs_err_pid*.log
 replay_pid*.log
-/src/test/
+__pycache__/
+*.pyc

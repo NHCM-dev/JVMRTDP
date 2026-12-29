@@ -21,8 +21,6 @@ import nhcm.jvmrtdp.protocol.BatchCodec;
 
 import java.io.EOFException;
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.nio.channels.SocketChannel;
 import java.time.Duration;
 import java.util.Map;
@@ -88,7 +86,7 @@ public class ServerHandle implements AutoCloseable {
             SocketChannel candidate = null;
             try {
                 candidate = SocketChannel.open();
-                candidate.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), options.port()));
+                candidate.connect(AgentOptions.loopback(options.port()));
                 return new ServerHandle(process, options, candidate);
             } catch (IOException exception) {
                 lastFailure = exception;

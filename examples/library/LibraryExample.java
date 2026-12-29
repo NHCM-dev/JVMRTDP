@@ -13,7 +13,7 @@ public final class LibraryExample {
             if (arguments.length == 0) {
                 for (JvmProcessInfo process : client.processes()) {
                     System.out.printf("%d  %s  %s%n",
-                            process.pid(), process.architecture(), process.displayName());
+                            process.pid(), process.uptime(), process.displayName());
                 }
                 return;
             }

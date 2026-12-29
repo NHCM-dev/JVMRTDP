@@ -11,6 +11,7 @@ public class ScriptParser {
     public ScriptProgram parse(List<String> lines) {
         List<ScriptInstruction> instructions = new ArrayList<ScriptInstruction>();
         Map<String, Integer> labels = new LinkedHashMap<String, Integer>();
+        Map<String, Integer> jumps = new LinkedHashMap<>();
         for (int index = 0; index < lines.size(); index++) {
             String source = lines.get(index).trim();
             if (source.isEmpty() || source.startsWith("#")) continue;
@@ -22,9 +23,22 @@ public class ScriptParser {
                 continue;
             }
             try {
-                instructions.add(instruction(CommandLine.parse(source)));
+                ScriptInstruction next = instruction(CommandLine.parse(source));
+                if (next instanceof IfInstruction) jumps.putIfAbsent(((IfInstruction) next).label, index);
+                if (next instanceof GotoInstruction) jumps.putIfAbsent(((GotoInstruction) next).label, index);
+                if (next instanceof SwitchInstruction) {
+                    SwitchInstruction branch = (SwitchInstruction) next;
+                    for (String label : branch.cases.values()) jumps.putIfAbsent(label, index);
+                    if (branch.defaultLabel != null) jumps.putIfAbsent(branch.defaultLabel, index);
+                }
+                instructions.add(next);
             } catch (RuntimeException exception) {
                 throw error(index, exception.getMessage());
+            }
+        }
+        for (Map.Entry<String, Integer> jump : jumps.entrySet()) {
+            if (!labels.containsKey(jump.getKey())) {
+                throw error(jump.getValue(), "Unknown script label: " + jump.getKey());
             }
         }
         return new ScriptProgram(instructions, labels);
@@ -193,8 +207,12 @@ public class ScriptParser {
                 }
                 String match = branch.substring(0, separator);
                 String label = branch.substring(separator + 1);
-                if ("default".equalsIgnoreCase(match)) defaultLabel = label;
-                else cases.put(match, label);
+                if ("default".equalsIgnoreCase(match)) {
+                    if (defaultLabel != null) throw new IllegalArgumentException("Duplicate default branch");
+                    defaultLabel = label;
+                } else if (cases.put(match, label) != null) {
+                    throw new IllegalArgumentException("Duplicate switch branch: " + match);
+                }
             }
         }
         public int execute(ScriptContext context, int index) {

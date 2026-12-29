@@ -1,0 +1,17 @@
+{
+  "schema": "jvmrtdp.debug-analysis",
+  "version": 5,
+  "capturedAt": "2026-01-01T12:00:00Z",
+  "target": {"pid": 1234},
+  "threads": [
+    {"index": 0, "name": "main", "state": "WAITING", "daemon": false, "priority": 5, "debuggerPaused": false},
+    {"index": 1, "name": "worker-1", "state": "RUNNABLE", "daemon": true, "priority": 5, "debuggerPaused": true}
+  ],
+  "stops": [
+    {"index": 0, "thread": "worker-1", "reason": "breakpoint", "class": "demo.Queue",
+     "method": "poll", "descriptor": "()I", "bci": 2, "sourceLine": 24,
+     "frames": [
+       {"depth": 0, "class": "demo.Queue", "method": "poll", "descriptor": "()I", "bci": 2, "native": false, "platform": false}
+     ]}
+  ]
+}

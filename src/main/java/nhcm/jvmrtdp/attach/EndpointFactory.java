@@ -3,7 +3,6 @@ package nhcm.jvmrtdp.attach;
 import nhcm.jvmrtdp.throwble.InjectionException;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -23,7 +22,8 @@ public class EndpointFactory {
     }
 
     private static int findAvailableLoopbackPort() {
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.bind(AgentOptions.loopback(0), 1);
             return socket.getLocalPort();
         } catch (IOException exception) {
             throw new InjectionException("Cannot allocate a loopback port for JVMRTDP", exception);

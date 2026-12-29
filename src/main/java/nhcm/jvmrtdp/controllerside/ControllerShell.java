@@ -41,6 +41,7 @@ public class ControllerShell {
         this.error = Objects.requireNonNull(error, "error");
         commands.register(new HelpCommand());
         commands.register(new PsCommand());
+        commands.register(new LocalTools());
         commands.register(new AttachCommand());
         commands.register(new VersionCommand());
         commands.register(new TuiCommand());
@@ -48,10 +49,10 @@ public class ControllerShell {
     }
 
     public void run() {
-        StartupBanner.printTo(output);
-        output.println("Type 'help' for commands.");
+        boolean prompt = System.console() != null;
+        if (prompt) StartupBanner.printTo(output);
         while (!Thread.currentThread().isInterrupted()) {
-            output.print("jvmrtdp> ");
+            if (prompt) output.print("jvmrtdp> ");
             output.flush();
             String line;
             try {
@@ -72,20 +73,17 @@ public class ControllerShell {
             output.println("No accessible JVM processes found.");
             return;
         }
-        output.printf("%8s  %-8s  %-16s  %-12s  %-32s  %s%n",
-                "PID", "ARCH", "TASK MANAGER", "UPTIME", "WINDOW TITLE", "JAVA MAIN / JAR");
+        output.printf("%8s  %-12s  %s%n", "PID", "UPTIME", "JAVA MAIN / JAR");
         for (JVMProcess process : processes) {
-            output.printf("%8d  %-8s  %-16s  %-12s  %-32s  %s%n",
-                    process.pid(), process.architecture(), process.executableName(),
-                    formatDuration(process.uptime()), empty(process.windowTitle()), process.displayName());
+            output.printf("%8d  %-12s  %s%n", process.pid(),
+                    process.startedAt() == null ? "-" : formatDuration(process.uptime()), process.displayName());
         }
     }
 
     /** Returns true to continue the controller prompt, false when the target prompt requested exit. */
     public boolean attach(long pid) {
         try (ServerHandle handle = controller.inject(pid)) {
-            output.printf("Connected to JVM %d (%s), session %s%n",
-                    handle.process().pid(), handle.targetDisplayName(), handle.sessionId());
+            if (System.console() != null) output.printf("Connected to JVM %d%n", handle.process().pid());
             return new InteractiveCli(input, output, error).run(handle);
         }
     }
@@ -131,10 +129,6 @@ public class ControllerShell {
                 : String.format("%dd %02d:%02d", days, hours, minutes);
     }
 
-    private static String empty(String value) {
-        return value == null || value.trim().isEmpty() ? "<no visible window>" : value;
-    }
-
     private static class HelpCommand extends ShellCommand<ControllerShell> {
         private HelpCommand() {
             super("help", "help [command]", "Lists local controller commands.", "?");
@@ -161,9 +155,24 @@ public class ControllerShell {
         }
     }
 
+    private static final class LocalTools extends ShellCommand<ControllerShell> {
+        LocalTools() {
+            super("tools", "tools [--snapshot file] [--class-file file] | tool <name> [key=value ...]",
+                    "List offline tools or query an input file.", "tool");
+        }
+
+        @Override public boolean execute(ControllerShell shell, List<String> args) throws IOException {
+            String[] argv = new String[args.size() + 1];
+            argv[0] = args.isEmpty() || args.get(0).startsWith("--") ? "tools" : "tool";
+            for (int i = 0; i < args.size(); i++) argv[i + 1] = args.get(i);
+            ToolCli.run(argv, new java.io.ByteArrayInputStream(new byte[0]), shell.output);
+            return true;
+        }
+    }
+
     private static class PsCommand extends ShellCommand<ControllerShell> {
         private PsCommand() {
-            super("ps", "ps", "Lists JVMs with PID, architecture and main entry point.", "list");
+            super("ps", "ps", "Lists local JVMs visible to the JDK Attach provider.", "list");
         }
 
         @Override
@@ -179,7 +188,7 @@ public class ControllerShell {
 
     private static class AttachCommand extends ShellCommand<ControllerShell> {
         private AttachCommand() {
-            super("attach", "attach <pid>", "Injects the agent and opens a target prompt.", "inject");
+            super("attach", "attach <pid>", "Uses JDK Attach to open a target prompt.", "inject");
         }
 
         @Override

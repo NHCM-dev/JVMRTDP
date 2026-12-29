@@ -1,5 +1,7 @@
 # JVMRTDP Java API 参考
 
+[文档目录](README.md) · [连接与排障](OPERATIONS.md) · [模型指南](LLM.md)
+
 [English](JAVA-API.md) | [中文](JAVA-API_ZH.md)
 
 本文档说明如何把 JVMRTDP 2.2.0 作为 Java 库使用，重点覆盖事件回调、各种断点、字段监视、调试器、插桩和句柄生命周期。英文版是主文档，生成的 Javadoc 提供逐方法签名。
@@ -379,7 +381,7 @@ Fast 模式需要 retransform/redefine capability；Complete 还需要
 
 ## 16. 常见错误检查
 
-- 原生功能前检查 `session.nativeAvailable()`，DLL/JAR 不匹配时查看 `nativeDescription()`。
+- 原生功能前检查 `session.nativeAvailable()`，动态库与 JAR  不匹配时查看 `nativeDescription()`。
 - 命令式 API 使用 `JvmRtdpCommandResult.requireSuccess()`。
 - 关闭 read/call/construct/local/debugger state/thread/tag lookup 返回的所有对象句柄。
 - 释放对象限定 receiver 前先清理对应断点/watch。

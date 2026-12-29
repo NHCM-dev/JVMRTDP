@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /** Default full-screen process selector. */
@@ -43,8 +44,6 @@ public final class ControllerTui {
             if (selection.cli) return true;
             if (selection.exit) return false;
             try (ServerHandle handle = selection.handle) {
-                output.printf("Connected to JVM %d (%s), session %s%n",
-                        handle.process().pid(), handle.targetDisplayName(), handle.sessionId());
                 boolean back = new TargetSessionCoordinator(input, output, error).run(handle, true);
                 if (!back) return false;
                 status = "Detached from PID " + handle.process().pid();
@@ -70,11 +69,11 @@ public final class ControllerTui {
                 boolean helpVisible = height >= 7;
                 int headerRows = 1 + (columnsVisible ? 1 : 0);
                 String activity = tasks.activity();
-                String message = activity.isEmpty() ? status : activity;
+                String message = state.editing ? "/ " + state.query + "_" : activity.isEmpty() ? status : activity;
                 int helpRows = helpVisible ? 1 : 0;
-                int maximumStatusRows = Math.max(1, height - headerRows - helpRows - 1);
+                int maximumStatusRows = height >= 10 ? 2 : 1;
                 List<String> statusRows = statusVisible
-                        ? TuiFooter.statusRows(" " + message, width, maximumStatusRows, 0)
+                        ? TuiFooter.statusRows(" " + message, width, maximumStatusRows, state.editing ? -1 : state.statusPage)
                         : Collections.<String>emptyList();
                 int footerRows = statusRows.size() + helpRows;
                 int body = Math.max(0, height - headerRows - footerRows);
@@ -82,24 +81,24 @@ public final class ControllerTui {
                 if (state.selected < state.scroll) state.scroll = state.selected;
                 if (state.selected >= state.scroll + body) state.scroll = state.selected - body + 1;
                 List<String> lines = new ArrayList<String>();
-                lines.add(TerminalScreen.REVERSE + TerminalScreen.pad(
-                        " JVMRTDP " + BuildInfo.VERSION + " | Target JVM Explorer ", width) + TerminalScreen.RESET);
+                String filter = state.query.length() == 0 ? "" : "    / " + state.query;
+                lines.add(TerminalScreen.BOLD + TerminalScreen.CYAN + TerminalScreen.pad(
+                        " JVMRTDP " + BuildInfo.VERSION + "    Local JVMs   " + state.processes.size()
+                                + "/" + state.all.size() + filter, width) + TerminalScreen.RESET);
                 if (columnsVisible) {
-                    String columns = width < 85
-                            ? String.format(" %8s  %-16s %s", "PID", "PROCESS", "JAVA MAIN / WINDOW")
-                            : String.format(" %8s  %-10s %-16s %-12s %s", "PID", "ARCH", "PROCESS", "UPTIME", "JAVA MAIN / WINDOW");
+                    String columns = width < 52 ? "      PID  MAIN / JAR" :
+                            String.format(" %8s  %-12s %s", "PID", "UPTIME", "JAVA MAIN / JAR");
                     lines.add(TerminalScreen.BOLD + TerminalScreen.pad(columns, width) + TerminalScreen.RESET);
                 }
                 for (int row = 0; row < body; row++) {
                     int index = state.scroll + row;
-                    String text = "";
+                    String text = row == 0 && state.processes.isEmpty() && !tasks.busy()
+                            ? (state.all.isEmpty() ? " No JVMs found. R refresh" : " No matches. Esc clear filter") : "";
                     if (index < state.processes.size()) {
                         JVMProcess process = state.processes.get(index);
-                        text = width < 85
-                                ? String.format(" %8d  %-16s %s", process.pid(), process.executableName(), process.displayName())
-                                : String.format(" %8d  %-10s %-16s %-12s %s",
-                                        process.pid(), process.architecture(), process.executableName(),
-                                        duration(process.uptime()), process.displayName());
+                        text = width < 52 ? String.format(" %8d  %s", process.pid(), process.displayName())
+                                : String.format(" %8d  %-12s %s", process.pid(),
+                                        process.startedAt() == null ? "-" : duration(process.uptime()), process.displayName());
                     }
                     String rendered = TerminalScreen.pad(text, width);
                     lines.add(index == state.selected && index < state.processes.size()
@@ -110,15 +109,36 @@ public final class ControllerTui {
                             + TerminalScreen.pad(statusRow, width) + TerminalScreen.RESET);
                 }
                 if (helpVisible) {
-                    String help = width < 65 ? "Up/Down select  Enter attach  R refresh  Q quit"
-                            : "Up/Down select  Enter attach  R refresh  C/F2 CLI  Q/F10 quit";
-                    lines.add(TerminalScreen.pad(help, width));
+                    String help = state.editing ? "Enter apply  Esc cancel  Ctrl+U clear"
+                            : "Enter attach  / filter  R refresh  F2 CLI  Q quit  ! status";
+                    lines.add(TerminalScreen.CYAN + TerminalScreen.pad(help, width) + TerminalScreen.RESET);
                 }
                 screen.draw(lines);
                 int key = screen.readKey(90L);
                 if (key == TuiKey.NONE) continue;
                 if (key == TuiKey.EOF) return Selection.exit();
-                if (key == TuiKey.UP) state.selected--;
+                if (state.editing) {
+                    if (key == TuiKey.ESCAPE) {
+                        state.query.setLength(0);
+                        state.query.append(state.previous);
+                        state.filter();
+                        state.editing = false;
+                    } else if (key == TuiKey.ENTER) state.editing = false;
+                    else if (TuiKey.edit(state.query, key)) state.filter();
+                    continue;
+                }
+                if (key == '/' && !tasks.busy()) {
+                    state.previous = state.query.toString();
+                    state.editing = true;
+                } else if (key == TuiKey.ESCAPE) {
+                    state.query.setLength(0);
+                    state.filter();
+                } else if (key == '!') state.statusPage++;
+                else if (key == TuiKey.HOME) state.selected = 0;
+                else if (key == TuiKey.END) state.selected = state.processes.size() - 1;
+                else if (key == TuiKey.PAGE_UP) state.selected -= body;
+                else if (key == TuiKey.PAGE_DOWN) state.selected += body;
+                else if (key == TuiKey.UP) state.selected--;
                 else if (key == TuiKey.DOWN) state.selected++;
                 else if (key == TuiKey.ENTER && !state.processes.isEmpty() && !tasks.busy()) {
                     JVMProcess process = state.processes.get(state.selected);
@@ -142,9 +162,9 @@ public final class ControllerTui {
         status = "Scanning JVM processes ...";
         tasks.submit("Scanning JVM processes ...", this::loadProcesses,
                 processes -> {
-                    state.processes = processes;
-                    state.selected = clamp(state.selected, 0, Math.max(0, processes.size() - 1));
-                    status = "Found " + processes.size() + " JVM process(es)";
+                    state.all = processes;
+                    state.filter();
+                    status = "Ready";
                 },
                 failure -> status = "Process scan failed: " + rootMessage(failure));
     }
@@ -182,7 +202,26 @@ public final class ControllerTui {
     }
 
     private static final class SelectorState {
-        private List<JVMProcess> processes = Collections.emptyList();
+        private List<JVMProcess> all = Collections.emptyList();
+        private final List<JVMProcess> processes = new ArrayList<>();
+        private final StringBuilder query = new StringBuilder();
+        private String previous = "";
+        private boolean editing;
+        private int statusPage;
+
+        private void filter() {
+            long pid = selected < processes.size() && selected >= 0 ? processes.get(selected).pid() : -1;
+            processes.clear();
+            selected = scroll = statusPage = 0;
+            String term = query.toString().toLowerCase(Locale.ROOT);
+            for (JVMProcess process : all) {
+                String name = process.pid() + " " + process.displayName() + " "
+                        + process.executableName() + " " + process.windowTitle();
+                if (!name.toLowerCase(Locale.ROOT).contains(term)) continue;
+                if (process.pid() == pid) selected = processes.size();
+                processes.add(process);
+            }
+        }
         private int selected;
         private int scroll;
         private ServerHandle attached;

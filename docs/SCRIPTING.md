@@ -1,5 +1,7 @@
 # JVMRTDP Scripting Guide
 
+[Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
+
 [English](SCRIPTING.md) | [中文](SCRIPTING_ZH.md)
 
 JVMRTDP supports batch files for sequential commands and `.jrd` scripts for reusable workflows with variables and branches.
@@ -18,9 +20,11 @@ script workflow.jrd
 
 Both formats use UTF-8. Empty lines and lines beginning with `#` are ignored. Inline comments are not supported.
 
+Use `java -jar build/libs/JVMRTDP-2.2.0.jar check workflow.jrd` to validate instructions and jumps offline. The parser rejects duplicate switch branches and undefined jump labels before execution.
+
 ## 2. Quoting
 
-Use double quotes for arguments that contain spaces. Supported escapes include `\n`, `\r`, `\t`, `\\`, and `\"`.
+Use double quotes for arguments that contain spaces. The parser decodes `\\` and `\"` and preserves other backslash sequences.
 
 ```text
 value message string "hello world"

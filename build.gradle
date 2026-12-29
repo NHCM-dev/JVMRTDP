@@ -24,6 +24,7 @@ repositories {
 }
 
 dependencies {
+    api 'com.google.code.gson:gson:2.14.0'
     implementation 'org.jline:jline:3.30.0'
     runtimeOnly 'org.jline:jline-terminal-jni:3.30.0'
     api 'org.ow2.asm:asm-tree:9.9.1'
@@ -108,81 +109,101 @@ dependencies {
     implementation files(cfrClasses, procyonCoreClasses, procyonCompilerClasses)
 }
 
-def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
-def msbuildExecutable = providers.gradleProperty('msbuild')
-        .orElse('C:/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe')
-def nativeOutput = layout.projectDirectory.dir('natives/x64/Release')
-def agentNativeOutput = layout.buildDirectory.dir('native-output/agent/x64/Release')
 def generatedNativeResources = layout.buildDirectory.dir('generated-resources')
 def generatedVersionSources = layout.buildDirectory.dir('generated/sources/version/java')
-def java8Launcher = javaToolchains.launcherFor {
+def jdk8 = javaToolchains.compilerFor {
     languageVersion = JavaLanguageVersion.of(8)
+}.map { it.metadata.installationPath.asFile }
+
+dependencies {
+    // JDK 9+ supplies this API in jdk.attach. JDK 8 exposes it through tools.jar.
+    compileOnly files(jdk8.map { new File(it, 'lib/tools.jar') })
+    testRuntimeOnly files(jdk8.map { new File(it, 'lib/tools.jar') })
 }
 
-tasks.register('buildInjectorNative', Exec) {
+def cmake = providers.gradleProperty('cmake').getOrElse('cmake')
+def nativeRoot = layout.buildDirectory.dir('cmake/host').get().asFile
+def installed = layout.buildDirectory.dir('native-install').get().asFile
+def signIdentity = providers.gradleProperty('macSigningIdentity').getOrElse('-')
+def extraNatives = providers.gradleProperty('extraNatives')
+def linuxJdk = providers.gradleProperty('zigLinuxJdk')
+def hostOS = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+
+tasks.register('configureNative', Exec) {
     group = 'build'
-    description = 'Builds the x64 Release manual-map/NtCreateThreadEx injector DLL.'
-    onlyIf { isWindows }
-    inputs.files(fileTree('CPPProjects/Injector') {
-        include '**/*.cpp', '**/*.h', '**/*.vcxproj'
-    })
-    outputs.file(nativeOutput.file('jvmrtdp-injector.dll'))
-    commandLine msbuildExecutable.get(),
-            file('CPPProjects/Injector/Injector.vcxproj'),
-            '/m', '/t:Build', '/p:Configuration=Release', '/p:Platform=x64'
+    inputs.files('CMakeLists.txt', fileTree('cmake'))
+    inputs.property('jdk', jdk8.map { it.absolutePath })
+    inputs.property('identity', signIdentity)
+    inputs.property('cmake', cmake)
+    outputs.file(new File(nativeRoot, 'CMakeCache.txt'))
     doFirst {
-        environment 'JAVA_HOME', java8Launcher.get().metadata.installationPath.asFile.absolutePath
+        commandLine cmake, '-S', projectDir, '-B', nativeRoot, '-DCMAKE_BUILD_TYPE=Release',
+                "-DJVMRTDP_JDK=${jdk8.get()}"
+        if (hostOS.contains('mac')) args "-DJVMRTDP_SIGN_IDENTITY=${signIdentity}"
     }
 }
 
 tasks.register('buildAgentNative', Exec) {
     group = 'build'
-    description = 'Builds the x64 Release target-side JNI/JVMTI DLL under a staging-only file name.'
-    onlyIf { isWindows }
-    inputs.files(fileTree('CPPProjects/JVMRTDP') {
-        include '**/*.cpp', '**/*.h', '**/*.vcxproj'
-    })
-    outputs.file(agentNativeOutput.map { it.file('jvmrtdp-agent-build.dll') })
-    doFirst {
-        environment 'JAVA_HOME', java8Launcher.get().metadata.installationPath.asFile.absolutePath
-        def output = agentNativeOutput.get().asFile
-        output.mkdirs()
-        commandLine msbuildExecutable.get(),
-                file('CPPProjects/JVMRTDP/JVMRTDP.vcxproj'),
-                '/m', '/t:Build', '/p:Configuration=Release', '/p:Platform=x64',
-                '/p:TargetName=jvmrtdp-agent-build',
-                "/p:OutDir=${output.absolutePath}\\"
-    }
+    dependsOn 'configureNative'
+    commandLine cmake, '--build', nativeRoot, '--config', 'Release', '--parallel'
 }
 
-tasks.register('buildNative') {
+tasks.register('buildNative', Exec) {
     group = 'build'
-    description = 'Builds all native x64 Release libraries into natives/x64/Release.'
-    dependsOn 'buildInjectorNative', 'buildAgentNative'
+    description = 'Installs the host JNI/JVMTI library using CMake.'
+    dependsOn 'buildAgentNative'
+    commandLine cmake, '--install', nativeRoot, '--config', 'Release', '--prefix', installed
 }
 
 tasks.register('publishAgentNative', Copy) {
     group = 'build'
-    description = 'Copies the staged agent DLL to natives/x64/Release after target JVMs release it.'
-    dependsOn 'buildAgentNative'
-    from(agentNativeOutput)
-    include 'jvmrtdp-agent-build.dll', 'jvmrtdp-agent-build.pdb',
-            'jvmrtdp-agent-build.lib', 'jvmrtdp-agent-build.exp'
-    rename(/jvmrtdp-agent-build\.(.+)/, 'jvmrtdp-agent.$1')
-    into(nativeOutput)
+    dependsOn 'buildNative'
+    from(new File(installed, 'natives'))
+    into layout.projectDirectory.dir('natives')
+}
+
+// Cross builds use a separate cache, CMake toolchain and install tree.
+def linuxRoot = layout.buildDirectory.dir('cmake/zig-linux').get().asFile
+def linuxInstall = layout.buildDirectory.dir('cross').get().asFile
+if (linuxJdk.isPresent()) {
+    tasks.register('configureLinux', Exec) {
+        group = 'build'
+        commandLine cmake, '-S', projectDir, '-B', linuxRoot, '-G', 'Ninja',
+                "-DCMAKE_TOOLCHAIN_FILE=${file('cmake/zig-linux.cmake')}",
+                "-DJVMRTDP_JDK=${file(linuxJdk.get())}", '-DCMAKE_BUILD_TYPE=Release'
+    }
+    tasks.register('compileLinux', Exec) {
+        group = 'build'
+        dependsOn 'configureLinux'
+        commandLine cmake, '--build', linuxRoot, '--parallel'
+    }
+    tasks.register('installLinux', Exec) {
+        group = 'build'
+        dependsOn 'compileLinux'
+        commandLine cmake, '--install', linuxRoot, '--prefix', linuxInstall
+    }
 }
 
 tasks.register('copyNativeLibraries', Sync) {
-    group = 'build'
-    description = 'Synchronizes the built DLLs into the generated JAR resources.'
     dependsOn 'buildNative'
-    onlyIf { isWindows }
-    from(nativeOutput) { include 'jvmrtdp-injector.dll' }
-    from(agentNativeOutput) {
-        include 'jvmrtdp-agent-build.dll'
-        rename 'jvmrtdp-agent-build.dll', 'jvmrtdp-agent.dll'
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(new File(installed, 'natives'))
+    if (linuxJdk.isPresent()) {
+        dependsOn 'installLinux'
+        from(new File(linuxInstall, 'natives')) { include 'linux-x86_64/libjvmrtdp-agent.so' }
     }
-    into(generatedNativeResources.map { it.dir('natives/windows-x86_64') })
+    if (extraNatives.isPresent()) {
+        def extra = file(extraNatives.get())
+        from(extra)
+        doFirst {
+            if (!extra.isDirectory() || fileTree(extra) {
+                include 'windows-*/jvmrtdp-agent.dll', 'linux-*/libjvmrtdp-agent.so', 'macos-*/libjvmrtdp-agent.dylib'
+            }.isEmpty()) throw new GradleException("No native libraries in -PextraNatives directory: ${extra}")
+        }
+    }
+    include 'windows-*/jvmrtdp-agent.dll', 'linux-*/libjvmrtdp-agent.so', 'macos-*/libjvmrtdp-agent.dylib'
+    into generatedNativeResources.map { it.dir('natives') }
 }
 
 sourceSets {
@@ -231,10 +252,6 @@ tasks.named('processResources') {
     dependsOn 'copyNativeLibraries'
 }
 
-tasks.named('clean') {
-    delete layout.projectDirectory.dir('natives')
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     sourceCompatibility = JavaVersion.VERSION_1_8
@@ -270,6 +287,7 @@ jar {
     manifest {
         attributes(
                 'Main-Class': 'nhcm.jvmrtdp.JVMRuntimeDump',
+                'Agent-Class': 'nhcm.jvmrtdp.agent.JVMRTDPAgent',
                 'Automatic-Module-Name': 'nhcm.jvmrtdp',
                 'Implementation-Title': 'JVMRTDP',
                 'Implementation-Version': project.version
@@ -291,6 +309,7 @@ tasks.register('libraryJar', Jar) {
     from procyonCompilerClasses
     manifest {
         attributes(
+                'Agent-Class': 'nhcm.jvmrtdp.agent.JVMRTDPAgent',
                 'Automatic-Module-Name': 'nhcm.jvmrtdp',
                 'Implementation-Title': 'JVMRTDP Java Library',
                 'Implementation-Version': project.version
@@ -317,7 +336,8 @@ publishing {
             }
             pom.withXml {
                 def dependenciesNode = asNode().appendNode('dependencies')
-                [['org.jline', 'jline', '3.30.0', 'runtime'],
+                [['com.google.code.gson', 'gson', '2.14.0', 'compile'],
+                 ['org.jline', 'jline', '3.30.0', 'runtime'],
                  ['org.jline', 'jline-terminal-jni', '3.30.0', 'runtime'],
                  ['org.ow2.asm', 'asm-tree', '9.9.1', 'compile'],
                  ['org.ow2.asm', 'asm-util', '9.9.1', 'runtime']].each { coordinates ->

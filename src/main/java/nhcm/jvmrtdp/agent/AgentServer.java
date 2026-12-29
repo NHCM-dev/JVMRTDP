@@ -5,8 +5,6 @@ import nhcm.jvmrtdp.attach.AgentOptions;
 import nhcm.jvmrtdp.handles.JRDHandle;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.time.Duration;
@@ -35,7 +33,7 @@ public class AgentServer implements AutoCloseable {
         }
         try {
             serverChannel = ServerSocketChannel.open();
-            serverChannel.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), options.port()));
+            serverChannel.bind(AgentOptions.loopback(options.port()));
             serverChannel.configureBlocking(false);
             serverThread = new Thread(new Runnable() {
                 @Override

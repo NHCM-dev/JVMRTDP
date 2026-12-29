@@ -1,5 +1,7 @@
 # JVMRTDP Java 库指南
 
+[文档目录](README.md) · [连接与排障](OPERATIONS.md) · [模型指南](LLM.md)
+
 [English](LIBRARY.md) | [中文](LIBRARY_ZH.md)
 
 JVMRTDP 可通过 `nhcm.jvmrtdp.api` 中的公开 API 嵌入其他 Java 应用。构建仍会同时生成供 CLI 和 TUI 使用的独立可执行 JAR。
@@ -36,13 +38,17 @@ Maven：
 </dependency>
 ```
 
-本地文件依赖使用 `build/libs/jvmrtdp-2.2.0-library.jar`。库产物包含 JVMRTDP 类、Windows x64 原生组件和反编译器实现。Maven/Gradle 元数据会提供 ASM 与 JLine；使用文件依赖时，字节码 API 需自行添加 `asm-tree` 与 `asm-util`，终端控制类需添加 JLine。`build/libs/JVMRTDP-2.2.0.jar` 仍是自包含可执行程序。
+本地文件依赖使用 `build/libs/jvmrtdp-2.2.0-library.jar`。库产物包含 JVMRTDP 类、[构建时选择的平台库](BUILD.md#portable)和反编译器实现。Maven/Gradle 元数据会提供 ASM、Gson 2.14.0 与 JLine；使用文件依赖时，字节码 API 需自行添加 `asm-tree` 与 `asm-util`，终端控制类需添加 JLine。`build/libs/JVMRTDP-2.2.0.jar` 仍是自包含可执行程序。
 
 发布产物包括库 JAR、源码包、Javadoc 和 Maven POM。自动模块名为 `nhcm.jvmrtdp`。
 
 可编译示例位于 [`examples/library/LibraryExample.java`](../examples/library/LibraryExample.java)。
 
+[工具与接入指南](TOOLS_ZH.md) · `JvmTools` / `JvmRtdpSession.tools()` / `McpServer` / `DiagnosticChat`
+
 ## 2. 发现进程
+
+进程列表来自 JDK Attach，窗口标题为空，架构显示为 `unknown`。目标 JVM 启动代理时自行选择动态库。Linux 和 macOS 可使用 `sh gradlew publishToMavenLocal` 发布本地构建。
 
 ```java
 import nhcm.jvmrtdp.api.JvmProcessInfo;
@@ -51,7 +57,7 @@ import nhcm.jvmrtdp.api.JvmRtdpClient;
 try (JvmRtdpClient client = JvmRtdpClient.open()) {
     for (JvmProcessInfo process : client.processes()) {
         System.out.printf("%d  %s  %s%n",
-                process.pid(), process.architecture(), process.displayName());
+                process.pid(), process.uptime(), process.displayName());
     }
 }
 ```
@@ -240,7 +246,7 @@ session.execute("debugger snapshot output/debugger.json json")
         .requireSuccess();
 ```
 
-Capability 取决于 JVM 阶段。需要仅限 `OnLoad` 的能力时，应在目标启动时使用 `-agentpath`。动态注入不能强制开启 HotSpot 已不再报告为 potential 的能力。
+Capability 取决于 JVM 阶段。需要仅限 `OnLoad` 的能力时，应在目标启动时使用 `-agentpath`。动态连接不能强制开启 HotSpot 已不再报告为 potential 的能力。
 
 ## 9. 线程安全
 
@@ -252,7 +258,7 @@ Capability 取决于 JVM 阶段。需要仅限 `OnLoad` 的能力时，应在目
 
 ## 10. 错误处理
 
-- 进程发现和注入可能抛出 `InjectionException` 或平台/原生库加载错误。
+- 进程发现和连接可能抛出 `InjectionException` 或平台/原生库加载错误。
 - 嵌入式命令返回 `JvmRtdpCommandResult`；需要异常处理方式时调用 `requireSuccess()`。
 - 类型化 API 会针对目标错误、成员缺失、句柄失效和不支持的 JVMTI 操作抛出运行时异常。
 - 客户端、会话和可关闭远程句柄应始终使用 try-with-resources。

@@ -1,5 +1,6 @@
 package nhcm.jvmrtdp.attach;
 
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
@@ -22,6 +23,11 @@ public class AgentOptions {
         this.port = port;
         this.token = Objects.requireNonNull(token, "token");
         this.sessionId = Objects.requireNonNull(sessionId, "sessionId");
+    }
+
+    /** The two JVMs may have different java.net.preferIPv6Addresses settings. */
+    public static InetSocketAddress loopback(int port) {
+        return new InetSocketAddress("127.0.0.1", port);
     }
 
     public int port() {

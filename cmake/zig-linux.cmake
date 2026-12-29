@@ -1,0 +1,4 @@
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+find_program(ZIG_EXECUTABLE zig REQUIRED)
+set(CMAKE_CXX_COMPILER "${ZIG_EXECUTABLE}" c++ -target x86_64-linux-gnu.2.28)

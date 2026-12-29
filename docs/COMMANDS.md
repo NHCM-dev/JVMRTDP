@@ -1,17 +1,21 @@
 # JVMRTDP Command Reference
 
+[Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
+
 [English](COMMANDS.md) | [中文](COMMANDS_ZH.md)
 
 This document describes the TUI, command line, and debugger commands in JVMRTDP 2.2.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
 
 ## 1. Conventions
 
-- JVMRTDP starts in the TUI by default; use `--cli` to start at the command line.
+- JVMRTDP defaults to the TUI in a terminal. Use `--cli` for commands. Piped input selects the CLI and suppresses prompts.
 - The controller prompt is `jvmrtdp>`.
 - After connecting, the prompt is `target[<pid>|<context>]>`.
 - Quote arguments that contain spaces or JVM descriptors.
 - Class names normally use `com.example.Type`; descriptors use JVM notation such as `([Ljava/lang/String;)V`.
 - `help` lists commands for the current context; `help syntax` describes value expressions.
+
+[Tools and integrations](TOOLS.md) · `tool` / `tools` / `check` / `mcp` / `ask`
 
 ## 2. Startup and Sessions
 
@@ -24,6 +28,8 @@ Controller commands:
 
 ```text
 ps | list
+tools [--snapshot file] [--class-file file]
+tool <name> [key=value ...]
 attach <pid>
 inject <pid>
 tui
@@ -36,6 +42,8 @@ Target-session commands:
 
 ```text
 help [syntax]
+tools
+tool runtime_stats
 back
 tui
 version
@@ -46,7 +54,7 @@ exit
 
 ## 3. TUI Keys
 
-The footer lists actions available in the current view. CLI and TUI are two interaction layers over one target session, so switching between them preserves context and TUI analysis/debugger views.
+In the process list, press `/` to filter, `Enter` to apply or `Esc` to clear. In a target view, press `Ctrl+P` to find a view, `?` to search shortcuts or `!` to page through status messages. CLI and TUI are two interaction layers over one target session, so switching between them preserves context and TUI analysis/debugger views.
 
 | Key | Action |
 | --- | --- |
@@ -168,7 +176,7 @@ States are `LIVE`, `NULL`, `COLLECTED`, `RELEASED`, and `ERROR`. Strong entries 
 alive until release. Weak entries do not use or overwrite JVMTI object tags. `NULL` means the Java
 slot contains null; `COLLECTED` means a weakly tracked object/receiver was reclaimed.
 
-The TUI `references` tab uses `Enter` to open Context, `S`/`Shift+S` to save the current Context
+The TUI `references` tab uses `Enter` to open Context, `s`/`S` to save the current Context
 strongly/weakly, `=` to replace, `X` to write null, `Delete` to release, and `F5` to refresh.
 
 ### 4.2 String hooks
@@ -390,6 +398,8 @@ replace|value|()I|8|BIPUSH 42 ;; IRETURN
 delete|other|()V|4|9
 returns-insert|compute|(J)J|DUP2 ;; INVOKESTATIC example/Trace onLong (J)V
 ```
+
+In Bytecode and Debug, use `+` to insert, `-` to delete and `~` to replace at the selected BCI. Use `F3` to flush the staged class or `Shift+F3` to discard the edits.
 
 Normal edit commands and patch files update a shared in-memory staging area; they do not redefine the target immediately. Inspect the staged form with `bytecode`, list it with `bytecode status`, then use `bytecode flush` after every related edit is complete. Flush drops provisional frames, recomputes stack-map frames/maximums once, sanitizes empty exception-handler ranges, and performs one JVMTI class redefinition. `handler-add` and `handler-delete` edit the staged exception table explicitly. `--preview` emits without changing the staging area, while `--out` saves the emitted bytes. A failed flush leaves the staged transaction available for correction or discard. Managed breakpoints are reinstalled at relocated BCIs.
 

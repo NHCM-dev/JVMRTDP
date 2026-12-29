@@ -122,7 +122,7 @@ public final class DebuggerAnalysisExporter {
         return result;
     }
 
-    private static String json(Snapshot value) {
+    static String json(Snapshot value) {
         StringBuilder out = new StringBuilder(8192);
         out.append("{\n  \"schema\": \"jvmrtdp.debug-analysis\",\n  \"version\": 5,");
         field(out, "capturedAt", value.capturedAt, true, 2);
@@ -172,7 +172,7 @@ public final class DebuggerAnalysisExporter {
         return out.toString();
     }
 
-    private static String jsonLines(Snapshot value) {
+    static String jsonLines(Snapshot value) {
         StringBuilder out = new StringBuilder(8192);
         out.append("{\"type\":\"meta\",\"schema\":\"jvmrtdp.debug-analysis\","
                 + "\"version\":5,\"capturedAt\":");
@@ -450,10 +450,10 @@ public final class DebuggerAnalysisExporter {
         return current.getMessage() == null ? current.toString() : current.getMessage();
     }
 
-    private static final class Snapshot {
-        private String capturedAt;
-        private long pid;
-        private DebuggerFreezeReport freeze;
+    static final class Snapshot {
+        String capturedAt;
+        long pid;
+        DebuggerFreezeReport freeze;
         private final List<ThreadRow> threads = new ArrayList<ThreadRow>();
         private final List<StopRow> stops = new ArrayList<StopRow>();
         private final List<JvmBreakpointInfo> breakpoints = new ArrayList<JvmBreakpointInfo>();

@@ -1,4 +1,3 @@
-#include "pch.h"
 #include "jnisupport.h"
 
 #include <jvmti.h>
@@ -6,7 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <deque>
@@ -1816,6 +1817,7 @@ void QueueEvent(QueuedEvent event) noexcept {
     try {
         {
             std::lock_guard<std::mutex> guard(gQueueMutex);
+            if (gWorkerStopping.load()) return;
             if (gEventQueue.size() >= 65536) {
                 gNativeDropped.fetch_add(1);
                 return;
@@ -2121,7 +2123,19 @@ void JNICALL VmStart(jvmtiEnv*, JNIEnv* env) {
     DispatchEvent(env, "vm_start", nullptr, nullptr, nullptr, 0, nullptr, 0);
 }
 
+// JNI_OnUnload is not guaranteed during process exit. Wake native waiters before
+// the platform runtime destroys the condition variable (notably glibc).
+void StopEventWorker() {
+    {
+        std::lock_guard<std::mutex> guard(gQueueMutex);
+        gWorkerStopping.store(true);
+        gEventQueue.clear();
+    }
+    gQueueChanged.notify_all();
+}
+
 void JNICALL VmDeath(jvmtiEnv*, JNIEnv* env) {
+    StopEventWorker();
     DispatchEvent(env, "vm_death", nullptr, nullptr, nullptr, 0, nullptr, 0);
 }
 
@@ -3062,6 +3076,8 @@ void JNICALL NativeSetEventNotification(JNIEnv* env, jclass, jstring eventNameVa
     } else if (event == JVMTI_EVENT_CLASS_FILE_LOAD_HOOK) {
         gJavaClassFileTransformDispatchEnabled.store(enabled == JNI_TRUE);
     }
+    // The native shutdown signal must outlive optional Java event subscriptions.
+    if (event == JVMTI_EVENT_VM_DEATH && enabled != JNI_TRUE) return;
     if (enabled != JNI_TRUE && event == JVMTI_EVENT_BREAKPOINT) {
         std::lock_guard<std::mutex> debuggerGuard(gDebuggerMutex);
         if (gDebuggerEnabled) return;
@@ -5529,6 +5545,8 @@ bool InstallJvmtiCallbacks() {
     if (gJvmti == nullptr || gJvmti->SetEventCallbacks(&callbacks, sizeof(callbacks)) != JVMTI_ERROR_NONE) {
         return false;
     }
+    if (gJvmti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_VM_DEATH, nullptr)
+            != JVMTI_ERROR_NONE) return false;
     gCallbacksInstalled.store(true);
     return true;
 }
@@ -5602,7 +5620,6 @@ bool RegisterNativeGroup(JNIEnv* env, bool preloadedAgent, std::string_view clas
 
 bool InitializeJavaBridge(JavaVM* vm, JNIEnv* env, bool preloadedAgent, jobject classLoader) {
     if (vm == nullptr || env == nullptr) return false;
-    if (preloadedAgent) SetPreloadedAgentProperty(env);
     if (env->ExceptionCheck() || !CacheCallbackTypes(env)) {
         if (preloadedAgent && env->ExceptionCheck()) env->ExceptionClear();
         return false;
@@ -5634,6 +5651,7 @@ bool InitializeJavaBridge(JavaVM* vm, JNIEnv* env, bool preloadedAgent, jobject 
         env->DeleteLocalRef(dispatcher);
         if (gDispatcherClass == nullptr || gDispatchMethod == nullptr || gTransformMethod == nullptr) return false;
     }
+    if (preloadedAgent) SetPreloadedAgentProperty(env);
     if (gEventWorker == nullptr) {
         gWorkerStopping.store(false);
         try {
@@ -5720,11 +5738,7 @@ extern "C" JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void*) {
         jvmtiEventCallbacks callbacks{};
         gJvmti->SetEventCallbacks(&callbacks, sizeof(callbacks));
     }
-    gWorkerStopping.store(true);
-    {
-        std::lock_guard<std::mutex> guard(gQueueMutex);
-        gEventQueue.clear();
-    }
+    StopEventWorker();
     {
         std::lock_guard<std::mutex> guard(gClassBytesCacheMutex);
         gClassBytesCache.clear();
@@ -5732,7 +5746,6 @@ extern "C" JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void*) {
         gClassBytesCacheSize = 0;
     }
     ClearAllocationOpcodeCache();
-    gQueueChanged.notify_all();
     if (gEventWorker != nullptr) {
         if (gEventWorker->joinable()) gEventWorker->join();
         delete gEventWorker;
