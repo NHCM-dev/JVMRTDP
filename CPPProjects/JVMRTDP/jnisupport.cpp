@@ -2508,7 +2508,7 @@ void JNICALL ClassFileLoadHook(jvmtiEnv* jvmti, JNIEnv* env, jclass classBeingRe
 }
 
 jstring JNICALL NativeVersion(JNIEnv* env, jclass) {
-    return env->NewStringUTF("jvmrtdp-agent/0.2");
+    return env->NewStringUTF("jvmrtdp-agent/" JVMRTDP_VERSION);
 }
 
 jint JNICALL NativeJvmtiVersion(JNIEnv*, jclass) {

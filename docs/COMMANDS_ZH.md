@@ -4,7 +4,7 @@
 
 [English](COMMANDS.md) | [中文](COMMANDS_ZH.md)
 
-本文档说明 JVMRTDP 2.2.0 的 TUI、命令行和调试命令。示例中的 `<pid>`、`<class>`、`<method>` 和 `<file>` 均为占位符。
+本文档说明 JVMRTDP 3.0.0 的 TUI、命令行和调试命令。示例中的 `<pid>`、`<class>`、`<method>` 和 `<file>` 均为占位符。
 
 ## 1. 基本约定
 
@@ -20,8 +20,8 @@
 ## 2. 启动与会话
 
 ```powershell
-java -jar JVMRTDP-2.2.0.jar
-java -jar JVMRTDP-2.2.0.jar --cli
+java -jar JVMRTDP-3.0.0.jar
+java -jar JVMRTDP-3.0.0.jar --cli
 ```
 
 控制端命令：
@@ -54,7 +54,7 @@ exit
 
 ## 3. TUI 快捷键
 
-进程页面按 `/` 过滤，`Enter` 应用，`Esc` 清除。进入目标后按 `Ctrl+P` 查找视图，按 `?` 搜索当前快捷键，按 `!` 查看下一页状态。CLI 与 TUI 是同一目标会话的两种交互方式，切换时会保留上下文和 TUI 的分析、调试视图。常用按键如下：
+进程页按 `P` 直接输入授权测试 JVM 的 PID，按 `Enter` 确认或 `Esc` 取消。按 `/` 过滤，`Enter` 应用，`Esc` 清除。进入目标后按 `Ctrl+P` 查找视图，按 `?` 搜索当前快捷键，按 `!` 查看下一页状态。CLI 与 TUI 是同一目标会话的两种交互方式，切换时会保留上下文和 TUI 的分析、调试视图。常用按键如下：
 
 | 按键 | 操作 |
 | --- | --- |

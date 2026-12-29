@@ -20,7 +20,7 @@ script workflow.jrd
 
 两种格式均使用 UTF-8。空行和以 `#` 开头的行会被忽略，不支持行尾注释。
 
-用 `java -jar build/libs/JVMRTDP-2.2.0.jar check workflow.jrd` 离线检查指令与跳转标签。解析器会在执行前拒绝重复的 switch 分支和未定义的跳转目标。
+用 `java -jar build/libs/JVMRTDP-3.0.0.jar check workflow.jrd` 离线检查指令与跳转标签。解析器会在执行前拒绝重复的 switch 分支和未定义的跳转目标。
 
 ## 2. 引号
 

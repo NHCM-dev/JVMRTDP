@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'nhcm.jvmrtdp'
-version = '2.2.0'
+version = file('VERSION').getText('UTF-8').trim()
 
 java {
     toolchain {
@@ -131,7 +131,7 @@ def hostOS = System.getProperty('os.name').toLowerCase(Locale.ROOT)
 
 tasks.register('configureNative', Exec) {
     group = 'build'
-    inputs.files('CMakeLists.txt', fileTree('cmake'))
+    inputs.files('VERSION', 'CMakeLists.txt', fileTree('cmake'))
     inputs.property('jdk', jdk8.map { it.absolutePath })
     inputs.property('identity', signIdentity)
     inputs.property('cmake', cmake)
@@ -216,13 +216,14 @@ sourceSets {
 tasks.register('generateBuildInfo') {
     group = 'build setup'
     description = 'Generates the Java build information from the Gradle project version.'
-    inputs.property('projectVersion', project.version.toString())
+    def releaseVersion = project.version.toString()
+    inputs.property('projectVersion', releaseVersion)
     outputs.dir(generatedVersionSources)
 
     doLast {
         def output = generatedVersionSources.get().file('nhcm/jvmrtdp/BuildInfo.java').asFile
         output.parentFile.mkdirs()
-        def escapedVersion = project.version.toString()
+        def escapedVersion = releaseVersion
                 .replace('\\', '\\\\')
                 .replace('"', '\\"')
         output.text = """package nhcm.jvmrtdp;

@@ -4,7 +4,7 @@
 
 [English](COMMANDS.md) | [中文](COMMANDS_ZH.md)
 
-This document describes the TUI, command line, and debugger commands in JVMRTDP 2.2.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
+This document describes the TUI, command line, and debugger commands in JVMRTDP 3.0.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
 
 ## 1. Conventions
 
@@ -20,8 +20,8 @@ This document describes the TUI, command line, and debugger commands in JVMRTDP 
 ## 2. Startup and Sessions
 
 ```powershell
-java -jar JVMRTDP-2.2.0.jar
-java -jar JVMRTDP-2.2.0.jar --cli
+java -jar JVMRTDP-3.0.0.jar
+java -jar JVMRTDP-3.0.0.jar --cli
 ```
 
 Controller commands:
@@ -54,7 +54,7 @@ exit
 
 ## 3. TUI Keys
 
-In the process list, press `/` to filter, `Enter` to apply or `Esc` to clear. In a target view, press `Ctrl+P` to find a view, `?` to search shortcuts or `!` to page through status messages. CLI and TUI are two interaction layers over one target session, so switching between them preserves context and TUI analysis/debugger views.
+In the process list, press `P` to enter a known local PID. Confirm with `Enter` or cancel with `Esc`. Press `/` to filter, `Enter` to apply or `Esc` to clear. In a target view, press `Ctrl+P` to find a view, `?` to search shortcuts or `!` to page through status messages. CLI and TUI are two interaction layers over one target session, so switching between them preserves context and TUI analysis/debugger views.
 
 | Key | Action |
 | --- | --- |

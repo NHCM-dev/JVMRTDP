@@ -20,7 +20,7 @@ script workflow.jrd
 
 Both formats use UTF-8. Empty lines and lines beginning with `#` are ignored. Inline comments are not supported.
 
-Use `java -jar build/libs/JVMRTDP-2.2.0.jar check workflow.jrd` to validate instructions and jumps offline. The parser rejects duplicate switch branches and undefined jump labels before execution.
+Use `java -jar build/libs/JVMRTDP-3.0.0.jar check workflow.jrd` to validate instructions and jumps offline. The parser rejects duplicate switch branches and undefined jump labels before execution.
 
 ## 2. Quoting
 

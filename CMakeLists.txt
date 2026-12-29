@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(JVMRTDP LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" JVMRTDP_VERSION LIMIT_COUNT 1)
+project(JVMRTDP VERSION "${JVMRTDP_VERSION}" LANGUAGES CXX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
 set(JVMRTDP_JDK "$ENV{JAVA_HOME}" CACHE PATH "Target JDK home containing include/jni.h")
 if(NOT JVMRTDP_JDK AND NOT CMAKE_CROSSCOMPILING)
@@ -43,6 +45,7 @@ endforeach()
 
 add_library(jvmrtdp-agent SHARED CPPProjects/JVMRTDP/jnisupport.cpp)
 target_compile_features(jvmrtdp-agent PRIVATE cxx_std_17)
+target_compile_definitions(jvmrtdp-agent PRIVATE JVMRTDP_VERSION="${PROJECT_VERSION}")
 target_include_directories(jvmrtdp-agent SYSTEM PRIVATE
     "${JVMRTDP_JDK}/include" "${JVMRTDP_JDK}/include/${jni_platform}")
 set_target_properties(jvmrtdp-agent PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)

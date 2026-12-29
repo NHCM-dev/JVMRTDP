@@ -4,7 +4,7 @@
 
 [English](JAVA-API.md) | [中文](JAVA-API_ZH.md)
 
-This is the practical reference for embedding JVMRTDP 2.2.0. It complements the generated
+This is the practical reference for embedding JVMRTDP 3.0.0. It complements the generated
 Javadoc: this guide explains which API to choose, what each callback contains, how debugger stops
 work, and which handles must be closed.
 

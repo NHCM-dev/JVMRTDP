@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("nhcm.jvmrtdp:jvmrtdp:2.2.0")
+    implementation("nhcm.jvmrtdp:jvmrtdp:3.0.0")
 }
 ```
 
@@ -34,11 +34,11 @@ Maven：
 <dependency>
   <groupId>nhcm.jvmrtdp</groupId>
   <artifactId>jvmrtdp</artifactId>
-  <version>2.2.0</version>
+  <version>3.0.0</version>
 </dependency>
 ```
 
-本地文件依赖使用 `build/libs/jvmrtdp-2.2.0-library.jar`。库产物包含 JVMRTDP 类、[构建时选择的平台库](BUILD.md#portable)和反编译器实现。Maven/Gradle 元数据会提供 ASM、Gson 2.14.0 与 JLine；使用文件依赖时，字节码 API 需自行添加 `asm-tree` 与 `asm-util`，终端控制类需添加 JLine。`build/libs/JVMRTDP-2.2.0.jar` 仍是自包含可执行程序。
+本地文件依赖使用 `build/libs/jvmrtdp-3.0.0-library.jar`。库产物包含 JVMRTDP 类、[构建时选择的平台库](BUILD.md#portable)和反编译器实现。Maven/Gradle 元数据会提供 ASM、Gson 2.14.0 与 JLine；使用文件依赖时，字节码 API 需自行添加 `asm-tree` 与 `asm-util`，终端控制类需添加 JLine。`build/libs/JVMRTDP-3.0.0.jar` 仍是自包含可执行程序。
 
 发布产物包括库 JAR、源码包、Javadoc 和 Maven POM。自动模块名为 `nhcm.jvmrtdp`。
 

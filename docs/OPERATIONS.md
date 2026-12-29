@@ -9,7 +9,7 @@ The session uses TCP on `127.0.0.1` with a per-session token. Run both processes
 目标应用和控制端使用同一授权账户、同一操作系统和 PID 命名空间。Windows 下用 Windows 的 `java`，WSL 下用 Linux 的 `java`。先在一个可随时重启的测试应用上验证。
 
 ```sh
-java -jar build/libs/JVMRTDP-2.2.0.jar --cli
+java -jar build/libs/JVMRTDP-3.0.0.jar --cli
 ```
 
 ```text
@@ -27,6 +27,15 @@ exit
 Replace `<pid>` with the PID of your test application. `native` should report a bridge version and JVMTI version. `ping` confirms protocol liveness only. `jvmti phase` typically returns `LIVE`. `stats` gives a readable sample and `tool runtime_stats` returns JSON. `back` disconnects. Agent classes and native code can remain loaded until the target restarts. The controller stages content-addressed JARs under `~/.cache/jvmrtdp-agent-jars` on Unix and in `jvmrtdp-agent-jars` under the Java temporary directory on Windows. Remove old copies only after the associated JVMs have exited.
 
 `ps` uses the [JDK Attach provider](https://docs.oracle.com/en/java/javase/25/docs/api/jdk.attach/com/sun/tools/attach/VirtualMachine.html), which may omit embedded JVMs or runtimes without performance counters. An entry in the list does not guarantee attach permission. The controller does not query every JVM's properties during discovery. Window titles are unavailable, architecture can be `unknown` and `-` denotes unknown uptime.
+
+### Empty process list · 进程列表为空
+
+On JDK 9+ the controller supplements the provider list with Java launchers named `java` or `javaw` (including `.exe`) belonging to the same account. Entries marked `[candidate]` lack provider confirmation. No attachment occurs during discovery. An embedded JVM with a custom executable name and no performance data may still be absent. Use `P` in the TUI or `attach <pid>` in the CLI for a known, authorized PID. Both use the same JDK Attach checks.
+
+- 列表为 `0/N` 时按 `Esc` 取消过滤。列表为 `0/0` 时按 `R` 刷新，检查是否使用完整 JDK 和相同的操作系统账户。Git Bash 中运行 Windows 的 java.exe 可以发现 Windows JVM，WSL 中的 Linux JDK 只能发现本侧进程。
+- 关闭性能计数器的 Java 进程可能只显示为 `[candidate]`。请核对 PID，连接是否获准由目标 JVM 和 JDK Attach 决定。
+- 若显示缺少 `jdk.attach` 或 `tools.jar`，请用完整 JDK 21 启动控制端。JDK 8 不提供 ProcessHandle 补充扫描。
+- 升级版本后应重启之前加载过旧代理的测试进程，同时更新预加载库。新调试轮询依赖对应版本的原生方法。
 
 ## Agent lifecycle · 加载策略
 

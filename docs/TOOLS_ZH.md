@@ -9,7 +9,7 @@
 在仓库根目录执行 `.\gradlew.bat build`，再运行下面的命令。示例使用[合成快照](../examples/diagnostics.json)，无需连接 JVM 或配置模型。
 
 ```powershell
-$jar = 'build/libs/JVMRTDP-2.2.0.jar'
+$jar = 'build/libs/JVMRTDP-3.0.0.jar'
 $file = 'examples/diagnostics.json'
 java -jar $jar tools --snapshot $file
 java -jar $jar tool snapshot_summary --snapshot $file
@@ -38,7 +38,7 @@ java -jar $jar tools --openai --snapshot $file
 在 Linux 或 macOS 可直接使用同一份 JAR。以下示例通过标准输入传递 JSON，避免 shell 重写引号。
 
 ```sh
-jar=build/libs/JVMRTDP-2.2.0.jar
+jar=build/libs/JVMRTDP-3.0.0.jar
 file=examples/diagnostics.json
 echo '{"filter":"worker","limit":5}' | java -jar "$jar" tool threads - --snapshot "$file"
 ```
@@ -53,7 +53,7 @@ echo '{"filter":"worker","limit":5}' | java -jar "$jar" tool threads - --snapsho
     "jvmrtdp": {
       "command": "java",
       "args": [
-        "-jar", "D:/projects/JVMRTDP/build/libs/JVMRTDP-2.2.0.jar",
+        "-jar", "D:/projects/JVMRTDP/build/libs/JVMRTDP-3.0.0.jar",
         "mcp", "--snapshot", "D:/projects/JVMRTDP/examples/diagnostics.json"
       ]
     }
@@ -96,7 +96,7 @@ System.out.println(tools.call("frames", Json.object("stop", 0)));
 ```python
 from sdk.python.jvmrtdp import Client
 
-client = Client("build/libs/JVMRTDP-2.2.0.jar", snapshot="examples/diagnostics.json")
+client = Client("build/libs/JVMRTDP-3.0.0.jar", snapshot="examples/diagnostics.json")
 print(client.call("snapshot_summary"))
 for row in client.rows("threads", limit=1):
     print(row["name"])
@@ -106,7 +106,7 @@ print(client.mcp())
 ```js
 import { Client } from "./sdk/node/jvmrtdp.mjs";
 
-const client = new Client("build/libs/JVMRTDP-2.2.0.jar", { snapshot: "examples/diagnostics.json" });
+const client = new Client("build/libs/JVMRTDP-3.0.0.jar", { snapshot: "examples/diagnostics.json" });
 for await (const frame of client.rows("frames", { stop: 0 })) console.log(frame);
 console.log(await client.tools({ openai: true }));
 ```

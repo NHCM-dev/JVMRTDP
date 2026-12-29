@@ -1,4 +1,4 @@
-# JVMRTDP
+# JVMRTDP 3.0.0
 
 [中文](README_ZH.md) · [Documentation](docs/README.md) · [MCP and LLMs](docs/LLM.md)
 
@@ -15,12 +15,12 @@ Explore local HotSpot JVMs from a terminal or Java. Inspect classes, bytecode, t
 Use a full JDK 21 to run the controller. Building also requires JDK 8, CMake and a C++17 compiler. Run `sh gradlew build` on Linux/macOS or `.\gradlew.bat build` on Windows. The default build includes the host library. See [multi-platform packaging](docs/BUILD.md#portable) to bundle several platforms in one JAR.
 
 ```sh
-java -jar build/libs/JVMRTDP-2.2.0.jar --tui
-java -jar build/libs/JVMRTDP-2.2.0.jar --cli
-java -jar build/libs/JVMRTDP-2.2.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.0.0.jar --tui
+java -jar build/libs/JVMRTDP-3.0.0.jar --cli
+java -jar build/libs/JVMRTDP-3.0.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
 ```
 
-Use `/` to filter JVMs, `Enter` to connect, `Ctrl+P` to change views and `?` for shortcuts. In the CLI, start with `ps`, then `attach <pid>`, `stats` and `back`.
+Use `/` to filter JVMs, `P` to enter a PID, `Enter` to connect, `Ctrl+P` to change views and `?` for shortcuts. In the CLI, start with `ps`, then `attach <pid>`, `stats` and `back`.
 
 Only connect to JVMs you are authorized to debug. Live operations can pause threads and modify application state. [JDK Attach requirements and troubleshooting](docs/OPERATIONS.md) apply.
 

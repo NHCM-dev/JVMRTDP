@@ -25,7 +25,7 @@ repositories {
 }
 
 dependencies {
-    implementation("nhcm.jvmrtdp:jvmrtdp:2.2.0")
+    implementation("nhcm.jvmrtdp:jvmrtdp:3.0.0")
 }
 ```
 
@@ -35,11 +35,11 @@ Maven:
 <dependency>
   <groupId>nhcm.jvmrtdp</groupId>
   <artifactId>jvmrtdp</artifactId>
-  <version>2.2.0</version>
+  <version>3.0.0</version>
 </dependency>
 ```
 
-For a local file dependency, use `build/libs/jvmrtdp-2.2.0-library.jar`. The library artifact contains JVMRTDP classes, the agent libraries selected at [build time](BUILD.md#portable), and decompiler implementations. Maven/Gradle metadata supplies ASM, Gson 2.14.0 and JLine; file-based consumers must add `asm-tree` and `asm-util` when using bytecode APIs and JLine when using terminal controller classes. The standalone `build/libs/JVMRTDP-2.2.0.jar` remains a self-contained executable.
+For a local file dependency, use `build/libs/jvmrtdp-3.0.0-library.jar`. The library artifact contains JVMRTDP classes, the agent libraries selected at [build time](BUILD.md#portable), and decompiler implementations. Maven/Gradle metadata supplies ASM, Gson 2.14.0 and JLine; file-based consumers must add `asm-tree` and `asm-util` when using bytecode APIs and JLine when using terminal controller classes. The standalone `build/libs/JVMRTDP-3.0.0.jar` remains a self-contained executable.
 
 Published artifacts include the library JAR, sources, Javadocs, and Maven POM. The automatic module name is `nhcm.jvmrtdp`.
 

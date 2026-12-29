@@ -10,7 +10,7 @@ from threading import Thread
 from python.jvmrtdp import Client, ToolError
 
 root = Path(__file__).resolve().parents[1]
-jar = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "build/libs/JVMRTDP-2.2.0.jar"
+jar = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "build/libs" / f"JVMRTDP-{(root / 'VERSION').read_text().strip()}.jar"
 snapshot = root / "examples/diagnostics.json"
 client = Client(jar, snapshot=snapshot)
 assert client.call("check_script", source="goto done\n:done")["instructions"] == 1

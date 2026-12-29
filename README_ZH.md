@@ -1,4 +1,4 @@
-# JVMRTDP
+# JVMRTDP 3.0.0
 
 [English](README.md) · [文档目录](docs/README.md) · [MCP 与模型接入](docs/LLM.md)
 
@@ -15,12 +15,12 @@
 控制端建议使用完整 JDK 21。从源码构建还需 JDK 8、CMake 和 C++17 编译器。Windows 执行 `.\gradlew.bat build`，Linux 或 macOS 执行 `sh gradlew build`。默认打包本机平台，制作多平台 JAR 见[交叉编译指南](docs/BUILD.md#portable)。
 
 ```sh
-java -jar build/libs/JVMRTDP-2.2.0.jar --tui
-java -jar build/libs/JVMRTDP-2.2.0.jar --cli
-java -jar build/libs/JVMRTDP-2.2.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.0.0.jar --tui
+java -jar build/libs/JVMRTDP-3.0.0.jar --cli
+java -jar build/libs/JVMRTDP-3.0.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
 ```
 
-进程页按 `/` 过滤，`Enter` 连接。进入目标后，`Ctrl+P` 切换视图，`?` 查快捷键。命令行可以依次输入 `ps`、`attach <pid>`、`stats` 和 `back`。
+进程页按 `/` 过滤，`Enter` 连接，`P` 输入已知 PID。进入目标后，`Ctrl+P` 切换视图，`?` 查快捷键。命令行可以依次输入 `ps`、`attach <pid>`、`stats` 和 `back`。
 
 只连接获准调试的 JVM。暂停线程或写入数据会影响应用，使用前请阅读[连接要求与故障排查](docs/OPERATIONS.md)。
 

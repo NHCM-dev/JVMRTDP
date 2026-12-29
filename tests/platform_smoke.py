@@ -59,6 +59,7 @@ def check(jar, library, no_perf=False):
                         print(error, flush=True)
                     print("Connection", attempt + 1, output.splitlines()[:3], flush=True)
                     assert result.returncode == 0 and "JVMTI=0x" in output and "LIVE" in output.upper()
+                    assert "jvmrtdp-agent/" + (ROOT / "VERSION").read_text().strip() + "," in output, output
                     assert "PONG" in output.upper(), output
                     assert "LocalDiagnosticFixture.main(java.lang.String[])" in output, output
                     assert "invokevirtual" in output and '"READY"' in output, output
@@ -101,7 +102,7 @@ def check_packaged_library(jar):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--jar", type=Path, default=ROOT / "build/libs/JVMRTDP-2.2.0.jar")
+    parser.add_argument("--jar", type=Path, default=ROOT / "build/libs" / f"JVMRTDP-{(ROOT / 'VERSION').read_text().strip()}.jar")
     preload = parser.add_mutually_exclusive_group()
     preload.add_argument("--no-perf", action="store_true", help="disable performance counters in the fixture")
     preload.add_argument("--preload", type=Path)
