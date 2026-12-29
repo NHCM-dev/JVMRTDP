@@ -47,3 +47,12 @@ jobs:
       - run: python tests/platform_smoke.py
       - run: python tests/platform_smoke.py --no-perf
       - run: python tests/platform_smoke.py --preload-jar
+      - name: Install Windows terminal driver
+        if: runner.os == 'Windows'
+        run: python -m pip install --only-binary=:all: pywinpty==3.1.2
+      - name: Exercise debugger, CLI, MCP, model adapter and terminal
+        if: runner.os != 'macOS'
+        run: python tests/e2e/run.py
+      - name: Exercise debugger, CLI, MCP and model adapter
+        if: runner.os == 'macOS'
+        run: python tests/e2e/run.py --only cli

@@ -7,6 +7,7 @@
 | Build a host library, cross-compile with Zig or sign a dylib · 构建、交叉编译与签名 | [Build](BUILD.md) |
 | Start, connect, verify and diagnose failures · 连接与排障 | [Operations](OPERATIONS.md) |
 | Understand the controller, agent and testing boundaries · 架构及验证 | [Architecture](ARCHITECTURE.md) |
+| Reproduce the debugger, CLI, TUI and MCP tests · 订单服务端到端测试 | [Testing](TESTING.md) |
 | Measure JVM discovery, attachment and debugger round trips · 性能与回归 | [Performance](PERFORMANCE.md) |
 | Configure MCP or a model, design an agent workflow · 模型接入和工具选择 | [LLM guide](LLM.md) |
 | Run a CLI query or use Python and Node.js · 工具、SDK 和参数 | [English](TOOLS.md) / [中文](TOOLS_ZH.md) |

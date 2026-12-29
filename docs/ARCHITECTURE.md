@@ -25,6 +25,8 @@ tool / MCP / ask / SDK
 <a id="verification"></a>
 ## Verification · 验收
 
+For the [end-to-end suite](TESTING.md), use Python 3.11+ and build the executable JAR first. It drives a temporary order service through the debugger, CLI, MCP and a real pseudo-terminal.
+
 Run from the repository root. Build the JAR first. Use Python 3.9+, Node.js 18+ and a full JDK 21 for these checks.
 
 ```sh
