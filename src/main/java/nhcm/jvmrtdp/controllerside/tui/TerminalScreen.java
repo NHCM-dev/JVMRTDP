@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /** Minimal alternate-screen renderer with raw arrow/function-key input. */
@@ -29,6 +30,10 @@ public final class TerminalScreen implements AutoCloseable {
     private final Terminal terminal;
     private final Attributes original;
     private final BlockingQueue<InputEvent> inputEvents = new LinkedBlockingQueue<InputEvent>();
+    // Request a single key at a time. Reading ahead after F2 may consume the CLI's
+    // first character even after close(), since a native tty read can outlive interrupt().
+    private final Semaphore readRequest = new Semaphore(0);
+    private boolean readPending;
     private final Thread inputThread;
     private volatile boolean closed;
     private List<String> lastFrame = Collections.emptyList();
@@ -109,6 +114,10 @@ public final class TerminalScreen implements AutoCloseable {
      * operations from being painted until the user pressed another key.
      */
     int readKey(long timeoutMillis) throws IOException {
+        if (!readPending) {
+            readPending = true;
+            readRequest.release();
+        }
         final InputEvent event;
         try {
             event = timeoutMillis <= 0L ? inputEvents.take()
@@ -118,6 +127,7 @@ public final class TerminalScreen implements AutoCloseable {
             return TuiKey.EOF;
         }
         if (event == null) return TuiKey.NONE;
+        if (event.key != TuiKey.NONE) readPending = false;
         if (event.failure != null) throw event.failure;
         return event.key;
     }
@@ -125,9 +135,14 @@ public final class TerminalScreen implements AutoCloseable {
     private void pumpInput() {
         while (!closed) {
             try {
+                readRequest.acquire();
+                if (closed) return;
                 int key = decodeKey();
                 inputEvents.offer(InputEvent.key(key));
                 if (key == TuiKey.EOF) return;
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return;
             } catch (IOException failure) {
                 if (!closed) inputEvents.offer(InputEvent.failure(failure));
                 return;

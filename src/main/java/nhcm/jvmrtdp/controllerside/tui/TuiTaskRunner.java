@@ -88,7 +88,7 @@ final class TuiTaskRunner implements AutoCloseable {
 
     /** True only for an explicit user operation, not for a silent background poll. */
     boolean userOperationBusy() {
-        return future != null && !label.isEmpty() || pendingOperation != null;
+        return (future != null && !label.isEmpty()) || !pendingLabel.isEmpty();
     }
 
     String activity() {
@@ -105,6 +105,20 @@ final class TuiTaskRunner implements AutoCloseable {
         String elapsed = elapsedMillis < 1000L ? ""
                 : " [" + (elapsedMillis / 1000L) + "s]";
         return frames[frame] + " " + visibleLabel + elapsed;
+    }
+
+    /** Wait until completion or the next repaint, returning false on interruption. */
+    boolean awaitCompletion(long millis) {
+        if (future == null) return true;
+        try {
+            future.get(millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.TimeoutException | ExecutionException ignored) {
+            // poll() on the UI thread owns result and error delivery.
+        }
+        return true;
     }
 
     void poll() {

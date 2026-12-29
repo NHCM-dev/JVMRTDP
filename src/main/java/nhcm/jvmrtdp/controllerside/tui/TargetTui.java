@@ -239,7 +239,8 @@ public final class TargetTui implements AutoCloseable {
             }
         }
         if (!browserInitialized && !session.context().isSet()) requestPackage("");
-        requestDebuggerRefresh();
+        if (!tasks.busy() || tab == Tab.DEBUG || tab == Tab.LOCALS || tab == Tab.FRAMES || tab == Tab.THREADS)
+            requestDebuggerRefresh();
     }
 
     private void maybeSynchronizeContext() {
@@ -313,7 +314,17 @@ public final class TargetTui implements AutoCloseable {
             return TuiResult.CLI;
         }
         if (key == 'q' || key == 'Q' || key == TuiKey.F10) {
-            if (tasks.busy()) { status = "Operation is still running; wait before detaching."; return null; }
+            if (tasks.userOperationBusy()) { status = "Operation is still running; wait before detaching."; return null; }
+            // Finish an in-flight poll and release its handles before closing the session.
+            // Do not start another background refresh or make the user press Q twice.
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            while (tasks.busy() && System.nanoTime() - deadline < 0 && tasks.awaitCompletion(160L)) {
+                tasks.poll();
+            }
+            if (tasks.busy()) {
+                status = "Refresh is still running. Press Q again when it finishes.";
+                return null;
+            }
             releasePausedDebugger();
             return TuiResult.BACK;
         }
@@ -2301,7 +2312,9 @@ public final class TargetTui implements AutoCloseable {
 
     private void requestDebuggerRefresh() {
         final boolean followLocation = tab == Tab.DEBUG;
-        tasks.submit("", new Callable<DebuggerSnapshot>() {
+        // A CLI round trip can change both context and debugger status. Do not lose
+        // the refresh while the context is still loading.
+        tasks.submitOrQueue("", new Callable<DebuggerSnapshot>() {
             @Override public DebuggerSnapshot call() { return debuggerSnapshot(); }
         }, new Consumer<DebuggerSnapshot>() {
             @Override public void accept(DebuggerSnapshot value) {
@@ -4381,8 +4394,8 @@ public final class TargetTui implements AutoCloseable {
         tab = tabs[(tab.ordinal() + delta + tabs.length) % tabs.length];
         if (tab == Tab.DEBUG) alignDebuggerLocation(Tab.DEBUG);
         if (tab == Tab.REFERENCES && !tasks.busy()) requestReferenceRefresh();
-        if ((tab == Tab.DEBUG || tab == Tab.FRAMES || tab == Tab.LOCALS || tab == Tab.THREADS)
-                && !tasks.busy()) requestDebuggerRefresh();
+        if (tab == Tab.DEBUG || tab == Tab.FRAMES || tab == Tab.LOCALS || tab == Tab.THREADS)
+            requestDebuggerRefresh();
         if (tab == Tab.STRINGS && !tasks.busy()) requestDebuggerRefresh();
     }
 

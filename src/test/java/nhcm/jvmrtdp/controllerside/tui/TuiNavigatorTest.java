@@ -9,6 +9,25 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TuiNavigatorTest {
+    @Test void silentPollDoesNotBlockNavigationOrDisplaceUserAction() {
+        List<String> completed = new ArrayList<>();
+        try (TuiTaskRunner tasks = new TuiTaskRunner("test-navigation")) {
+            assertTrue(tasks.submit("", () -> "poll", completed::add, error -> fail(error)));
+            assertTrue(tasks.submitOrQueue("", () -> "refresh", completed::add, error -> fail(error)));
+            assertFalse(tasks.userOperationBusy());
+            assertTrue(tasks.submitOrQueue("load", () -> "load", completed::add, error -> fail(error)));
+            assertFalse(tasks.submitOrQueue("", () -> "refresh", completed::add, error -> fail(error)));
+            assertTrue(tasks.userOperationBusy());
+            assertTrue(tasks.awaitCompletion(2000));
+            tasks.poll();
+            assertTrue(tasks.userOperationBusy());
+            assertTrue(tasks.awaitCompletion(2000));
+            tasks.poll();
+            assertEquals(Arrays.asList("poll", "load"), completed);
+            assertFalse(tasks.busy());
+        }
+    }
+
     @Test void terminalDecodesKeysAndRepaintsOnlyChangedRows() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] keys = "\020测\033[B".getBytes(StandardCharsets.UTF_8);

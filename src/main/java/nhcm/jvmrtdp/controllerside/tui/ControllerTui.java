@@ -115,6 +115,10 @@ public final class ControllerTui {
                     lines.add(TerminalScreen.CYAN + TerminalScreen.pad(help, width) + TerminalScreen.RESET);
                 }
                 screen.draw(lines);
+                if (tasks.busy() && !state.scanning) {
+                    if (!tasks.awaitCompletion(160L)) return Selection.exit();
+                    continue;
+                }
                 int key = screen.readKey(tasks.busy() ? 160L : 600L);
                 if (key == TuiKey.NONE) continue;
                 if (key == TuiKey.EOF) return Selection.exit();
