@@ -70,7 +70,7 @@ public class ControllerShell {
     public void listProcesses() {
         List<JVMProcess> processes = controller.getProcesses();
         if (processes.isEmpty()) {
-            output.println("No accessible JVM processes found.");
+            output.println("No JVMs listed. Check the OS and account or use attach <pid> for your local JVM.");
             return;
         }
         output.printf("%8s  %-12s  %s%n", "PID", "UPTIME", "JAVA MAIN / JAR");

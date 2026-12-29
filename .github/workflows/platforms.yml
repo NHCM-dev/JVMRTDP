@@ -45,4 +45,5 @@ jobs:
           fi
       - run: python sdk/smoke.py
       - run: python tests/platform_smoke.py
+      - run: python tests/platform_smoke.py --no-perf
       - run: python tests/platform_smoke.py --preload-jar

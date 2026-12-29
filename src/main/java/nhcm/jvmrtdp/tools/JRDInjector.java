@@ -23,7 +23,7 @@ public class JRDInjector {
 
     public List<JVMProcess> getProcesses() {
         long self = ProcessIds.current();
-        List<JVMProcess> processes = new ArrayList<>();
+        Map<Long, JVMProcess> found = new TreeMap<>();
         try {
             for (VirtualMachineDescriptor descriptor : VirtualMachine.list()) {
                 long pid;
@@ -32,14 +32,21 @@ public class JRDInjector {
                 if (pid <= 0 || pid == self) continue;
                 String display = descriptor.displayName();
                 // Main arguments may contain credentials. Keep only the entry point.
-                int space = display.indexOf(' ');
-                processes.add(process(pid, space < 0 ? display : display.substring(0, space)));
+                found.put(pid, process(pid, entryPoint(display, pid)));
             }
         } catch (NoClassDefFoundError missing) {
             throw missingProvider(missing);
         }
-        processes.sort(Comparator.comparingLong(JVMProcess::pid));
-        return Collections.unmodifiableList(processes);
+        if (LocalLaunchers.INSTANCE != null) LocalLaunchers.INSTANCE.supplement(self, found, this);
+        return Collections.unmodifiableList(new ArrayList<>(found.values()));
+    }
+
+    static String entryPoint(String display, long pid) {
+        if (display == null || display.isEmpty() || display.equals(Long.toString(pid))) return "java";
+        int end = 0;
+        while (end < display.length() && !Character.isWhitespace(display.charAt(end))
+                && !Character.isISOControl(display.charAt(end))) end++;
+        return end == 0 ? "java" : display.substring(0, end);
     }
 
     public JVMProcess getProcess(long pid) {
@@ -53,23 +60,18 @@ public class JRDInjector {
         return new JVMProcess(pid, "java", "", display, startInstant(pid), this);
     }
 
-    /** ProcessHandle was introduced in Java 9. Keep the Java 8 agent and controller ABI. */
     private static Instant startInstant(long pid) {
-        try {
-            Class<?> type = Class.forName("java.lang.ProcessHandle");
-            Optional<?> handle = (Optional<?>) type.getMethod("of", long.class).invoke(null, pid);
-            if (!handle.isPresent()) return null;
-            Object info = type.getMethod("info").invoke(handle.get());
-            Optional<?> time = (Optional<?>) Class.forName("java.lang.ProcessHandle$Info")
-                    .getMethod("startInstant").invoke(info);
-            return time.isPresent() ? (Instant) time.get() : null;
-        } catch (ReflectiveOperationException | SecurityException unavailable) {
-            return null;
-        }
+        return LocalLaunchers.INSTANCE == null ? null : LocalLaunchers.INSTANCE.start(pid);
+    }
+
+    /** A caller that already chose a PID does not need a second system-wide scan. */
+    public JVMProcess attachTarget(long pid) {
+        if (pid <= 0 || pid == ProcessIds.current()) throw new InjectionException("Choose another JVM PID");
+        return process(pid, Long.toString(pid));
     }
 
     public boolean isProcessAlive(long pid) {
-        if (startInstant(pid) != null) return true;
+        if (LocalLaunchers.INSTANCE != null) return LocalLaunchers.INSTANCE.alive(pid);
         for (JVMProcess process : getProcesses()) if (process.pid() == pid) return true;
         return false;
     }

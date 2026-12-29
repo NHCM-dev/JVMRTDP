@@ -23,11 +23,11 @@ public class JVMRTDP {
     }
 
     public ServerHandle inject(long pid) {
-        return injector.inject(getProcess(pid));
+        return injector.inject(injector.attachTarget(pid));
     }
 
     public ServerHandle inject(long pid, Path agentJar, Duration timeout) {
-        return injector.inject(getProcess(pid), agentJar, timeout);
+        return injector.inject(injector.attachTarget(pid), agentJar, timeout);
     }
 
     public JRDInjector injector() {

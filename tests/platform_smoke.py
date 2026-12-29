@@ -19,13 +19,15 @@ FIXTURE = """public final class LocalDiagnosticFixture {
 """
 
 
-def check(jar, library):
+def check(jar, library, no_perf=False):
     with tempfile.TemporaryDirectory(prefix="jvmrtdp test ") as folder:
         directory = Path(folder)
         source = directory / "LocalDiagnosticFixture.java"
         source.write_text(FIXTURE, encoding="utf8")
         subprocess.run(["javac", str(source)], check=True, timeout=30)
         command = ["java", "-Djava.net.preferIPv6Addresses=true", "-XX:+EnableDynamicAgentLoading", "--enable-native-access=ALL-UNNAMED"]
+        if no_perf:
+            command.append("-XX:-UsePerfData")
         if library:
             command.append("-agentpath:" + str(library))
         command += ["-cp", folder, "LocalDiagnosticFixture"]
@@ -40,8 +42,11 @@ def check(jar, library):
                     startup.cancel()
                 cli = ["java", "-jar", str(jar)]
                 listing = subprocess.run(cli + ["ps"], capture_output=True, timeout=20, check=True)
-                assert any(str(target.pid).encode() == line.split()[0] and b"LocalDiagnosticFixture" in line
-                           for line in listing.stdout.splitlines() if line.strip()), "fixture not listed"
+                matches = [line for line in listing.stdout.splitlines()
+                           if line.strip() and line.split()[0] == str(target.pid).encode()]
+                assert len(matches) == 1, "fixture missing or listed twice"
+                if not no_perf:
+                    assert b"LocalDiagnosticFixture" in matches[0], "provider entry lost"
                 for attempt in range(2):
                     result = subprocess.run(cli + ["attach", str(target.pid)], capture_output=True,
                                             input=(b"native\nping\njvmti phase\ncontext class LocalDiagnosticFixture\n"
@@ -98,6 +103,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--jar", type=Path, default=ROOT / "build/libs/JVMRTDP-2.2.0.jar")
     preload = parser.add_mutually_exclusive_group()
+    preload.add_argument("--no-perf", action="store_true", help="disable performance counters in the fixture")
     preload.add_argument("--preload", type=Path)
     preload.add_argument("--preload-jar", action="store_true",
                          help="test the host library inside the JAR and verify macOS signatures")
@@ -105,4 +111,4 @@ if __name__ == "__main__":
     if args.preload_jar:
         check_packaged_library(args.jar.resolve())
     else:
-        check(args.jar.resolve(), args.preload.resolve() if args.preload else None)
+        check(args.jar.resolve(), args.preload.resolve() if args.preload else None, args.no_perf)

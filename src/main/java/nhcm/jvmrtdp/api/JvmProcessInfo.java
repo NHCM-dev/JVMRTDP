@@ -18,9 +18,13 @@ public final class JvmProcessInfo {
     private final boolean alive;
 
     static JvmProcessInfo from(JVMProcess process) {
+        return from(process, process.isAlive());
+    }
+
+    static JvmProcessInfo from(JVMProcess process, boolean alive) {
         return new JvmProcessInfo(
                 process.pid(), process.displayName(), process.executableName(), process.windowTitle(),
-                process.architecture(), process.startedAt(), process.isAlive());
+                process.architecture(), process.startedAt(), alive);
     }
 
     JvmProcessInfo(

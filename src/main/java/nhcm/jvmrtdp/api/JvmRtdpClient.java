@@ -44,7 +44,7 @@ public final class JvmRtdpClient implements AutoCloseable {
     public synchronized List<JvmProcessInfo> processes() {
         ensureOpen();
         List<JvmProcessInfo> result = new ArrayList<JvmProcessInfo>();
-        for (JVMProcess process : controller.getProcesses()) result.add(JvmProcessInfo.from(process));
+        for (JVMProcess process : controller.getProcesses()) result.add(JvmProcessInfo.from(process, true));
         return Collections.unmodifiableList(result);
     }
 
