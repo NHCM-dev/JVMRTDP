@@ -2,11 +2,9 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-[English](TOOLS.md) | [中文](TOOLS_ZH.md)
-
 ## First query
 
-Run `.\gradlew.bat build` in the project root. These commands use a [synthetic snapshot](../examples/diagnostics.json) and require no attached session or model.
+Build the project first: run `.\gradlew.bat build` on Windows or `sh gradlew build` on Linux/macOS, from the repository root. The following examples use PowerShell. These commands use a [synthetic snapshot](../examples/diagnostics.json) and require no attached session or model.
 
 ```powershell
 $jar = 'build/libs/JVMRTDP-3.0.0.jar'
@@ -25,7 +23,7 @@ The sample contains two threads. The breakpoint stopped `worker-1` in `demo.Queu
 | Input | Tools | Scope |
 | --- | --- | --- |
 | Default | `build_info`, `describe_type`, `check_script` | Version, descriptors and .jrd syntax |
-| `--snapshot` | `snapshot_summary`, `threads`, `stops`, `stop_details`, `frames` | v5 JSON or JSONL. Pass an index from stops as the stop argument for frames |
+| `--snapshot` | `snapshot_summary`, `threads`, `stops`, `stop_details`, `frames` | v5 JSON or JSONL. Pass an index from `stops` as the `stop` argument for `frames` |
 | `--class-file` | `class_summary`, `methods` | Metadata without class loading |
 | Attached Java or target CLI session | `runtime_stats` | Heap, threads, class counts and uptime |
 
@@ -33,7 +31,7 @@ The sample contains two threads. The breakpoint stopped `worker-1` in `demo.Queu
 - `tool <name>` accepts key=value pairs, a single JSON object or `-` for UTF-8 JSON on stdin. Success produces one JSON object. Invalid arguments exit with 2 and runtime or I/O errors with 1. Diagnostics go to stderr.
 - Filter rows by substring with `filter`. Pages default to 20 rows with a maximum `limit` of 50. Pass `nextOffset` as `offset` until omitted. Text metadata is clipped to 512 UTF-16 units.
 - `java -jar $jar check workflow.jrd` checks instruction structure, duplicate branches and jump labels without execution. It leaves variable resolution, embedded commands and remote types to runtime.
-- In the target CLI use `tools` for available queries and `tool runtime_stats` for JSON. Use `stats` for a human-readable summary.
+- In the target CLI, use `tools` for available queries and `tool runtime_stats` for JSON. Use `stats` for a human-readable summary.
 
 ## MCP
 
@@ -69,7 +67,7 @@ The built-in adapter sends the question, tool definitions and requested results 
 
 ## SDKs
 
-Maven supplies Gson 2.14.0. Include Gson and ASM manually for file-based library dependencies. Use `session.tools()` for live metrics in an existing Java session. A dedicated host can call `new McpServer(tools).serve(System.in, System.out)` with stdout reserved for protocol traffic. A custom `DiagnosticChat.Model` returns an assistant message object.
+Maven metadata declares Gson 2.14.0, ASM, and JLine dependencies. For a file-based library dependency, see the [library installation guide](LIBRARY.md#1-install). Use `session.tools()` for live metrics in an existing Java session. A dedicated host can call `new McpServer(tools).serve(System.in, System.out)` with stdout reserved for protocol traffic. A custom `DiagnosticChat.Model` returns an assistant message object.
 
 ```java
 import nhcm.jvmrtdp.api.tools.JvmTools;

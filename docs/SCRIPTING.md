@@ -2,8 +2,6 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-[English](SCRIPTING.md) | [中文](SCRIPTING_ZH.md)
-
 JVMRTDP supports batch files for sequential commands and `.jrd` scripts for reusable workflows with variables and branches.
 
 ## 1. Run a File
@@ -187,7 +185,7 @@ print "invalid"
 :done
 ```
 
-`if` treats null, empty text, `false`, `0`, and `null` text as false. `ifnull` checks only an actual null object.
+`if` treats a null reference, empty text, and the printable values `false`, `0`, and `null` as false. `ifnull` checks only an actual null object.
 
 `switch` compares the printable value exactly:
 

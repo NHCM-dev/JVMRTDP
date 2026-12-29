@@ -1,20 +1,20 @@
-# JVMRTDP documentation · 文档导航
+# JVMRTDP documentation
 
-[English overview](../README.md) · [中文概览](../README_ZH.md) · [llms.txt](../llms.txt)
+[Project overview](../README.md) · [Machine-readable documentation index](../llms.txt)
 
-| Goal · 任务 | Guide · 入口 |
+Start with the [project README](../README.md) for requirements and introductory tutorials. To explore without attaching to a process, use the [synthetic snapshot](../examples/diagnostics.json) in the [first query tutorial](TOOLS.md#first-query).
+
+| Goal | Guide |
 | --- | --- |
-| Build a host library, cross-compile with Zig or sign a dylib · 构建、交叉编译与签名 | [Build](BUILD.md) |
-| Start, connect, verify and diagnose failures · 连接与排障 | [Operations](OPERATIONS.md) |
-| Understand the controller, agent and testing boundaries · 架构及验证 | [Architecture](ARCHITECTURE.md) |
-| Reproduce the debugger, CLI, TUI and MCP tests · 订单服务端到端测试 | [Testing](TESTING.md) |
-| Measure JVM discovery, attachment and debugger round trips · 性能与回归 | [Performance](PERFORMANCE.md) |
-| Configure MCP or a model, design an agent workflow · 模型接入和工具选择 | [LLM guide](LLM.md) |
-| Run a CLI query or use Python and Node.js · 工具、SDK 和参数 | [English](TOOLS.md) / [中文](TOOLS_ZH.md) |
-| Use the TUI or target shell · 快捷键与命令 | [English](COMMANDS.md) / [中文](COMMANDS_ZH.md) |
-| Write .jrd scripts · 编写脚本 | [English](SCRIPTING.md) / [中文](SCRIPTING_ZH.md) |
-| Embed a client · 嵌入 Java 客户端 | [English](LIBRARY.md) / [中文](LIBRARY_ZH.md) |
-| Look up APIs · Java API 参考 | [English](JAVA-API.md) / [中文](JAVA-API_ZH.md) |
-| Check which events are available · JVMTI 能力 | [English](JVMTI-API-COVERAGE.md) / [中文](JVMTI-API-COVERAGE_ZH.md) |
-
-To explore without attaching, run the [sample snapshot](../examples/diagnostics.json) through the [first query](TOOLS.md#first-query). 初次使用可以先跑[合成快照示例](TOOLS_ZH.md)，无需访问任何目标进程。
+| Build a host library, cross-compile with Zig, or sign a dylib | [Build](BUILD.md) |
+| Connect, verify a session, and diagnose failures | [Operations](OPERATIONS.md) |
+| Understand the controller and agent | [Architecture](ARCHITECTURE.md) |
+| Reproduce the debugger, CLI, TUI, and MCP tests | [Testing](TESTING.md) |
+| Measure discovery, attachment, and debugger round trips | [Performance](PERFORMANCE.md) |
+| Configure MCP or a model client | [Model client guide](LLM.md) |
+| Run diagnostic queries and use Python or Node.js | [Tools and SDKs](TOOLS.md) |
+| Use the TUI or interactive shell | [Command reference](COMMANDS.md) |
+| Write batch files and .jrd scripts | [Scripting](SCRIPTING.md) |
+| Embed the Java library | [Library guide](LIBRARY.md) |
+| Look up typed APIs | [Java API reference](JAVA-API.md) |
+| Understand available JVMTI capabilities and limits | [JVMTI API coverage](JVMTI-API-COVERAGE.md) |

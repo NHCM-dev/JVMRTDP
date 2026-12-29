@@ -2,16 +2,14 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-[English](LIBRARY.md) | [中文](LIBRARY_ZH.md)
-
-JVMRTDP can be embedded in another Java application through the public API in `nhcm.jvmrtdp.api`. The build also continues to produce the standalone executable JAR used by the CLI and TUI.
+JVMRTDP can be embedded in another Java application through the public API in `nhcm.jvmrtdp.api`. The build also produces the standalone executable JAR used by the CLI and TUI.
 
 For task-oriented examples and the complete callback, breakpoint, field-watch, debugger, and
 instrumentation reference, see the [Java API Reference](JAVA-API.md).
 
 ## 1. Install
 
-Publish a development build to the local Maven repository:
+Publish a development build to the local Maven repository (Windows PowerShell):
 
 ```powershell
 .\gradlew.bat publishToMavenLocal
@@ -49,7 +47,7 @@ A compilable example is available at [`examples/library/LibraryExample.java`](..
 
 ## 2. Discover Processes
 
-Discovery uses JDK Attach. The portable provider omits window titles and reports architecture as `unknown` during discovery. The target JVM selects its own native resource when the agent starts. On Linux and macOS publish with `sh gradlew publishToMavenLocal`.
+Discovery uses JDK Attach. The portable provider omits window titles and reports architecture as `unknown` during discovery. The target JVM selects its own native resource when the agent starts. On Linux and macOS, publish with `sh gradlew publishToMavenLocal`.
 
 ```java
 import nhcm.jvmrtdp.api.JvmProcessInfo;
@@ -271,8 +269,7 @@ turn off when no hook remains armed. `includeLdc(true)` opts into matching Strin
 already-loaded methods receive precise JVMTI breakpoints without retransformation, filtered probes
 cover future class loads, and hits stop at the executing method/BCI with `returnState=ldc`. It is
 disabled by default because the same interned literal may
-execute repeatedly. The latest match is
-retained by the manager and supports `acquireValue`, `trackValue`, and method invocation. It cannot
+execute repeatedly. The manager retains the latest match and supports `acquireValue`, `trackValue`, and method invocation. It cannot
 be mutated in place; track it or modify the owning field/local instead.
 
 Hook hits use the shared debugger. Call `observe(debuggerStates)` when building a custom UI, or use

@@ -2,8 +2,6 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-[English](COMMANDS.md) | [中文](COMMANDS_ZH.md)
-
 This document describes the TUI, command line, and debugger commands in JVMRTDP 3.0.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
 
 ## 1. Conventions
@@ -78,7 +76,7 @@ In the process list, press `P` to enter a known local PID. Confirm with `Enter` 
 | `=` | Set a field, paused local, or writable context source |
 | `&` in Fields | Track the selected live field in References |
 | `;` in Fields | Create a guided String read/write hook for a String field |
-| `x` / `X` | Invoke a selected method virtually / exact declaring implementation |
+| `x` / `X` | Invoke the selected method using virtual dispatch / its exact declaring implementation |
 | `n` / `N` | Next or previous match |
 | `P` | Enter a package name |
 | `J` | Show or hide JDK types |
@@ -104,7 +102,7 @@ Debugger keys:
 | `F6` | Pause the selected thread |
 | `F4` | Toggle live following while the target runs |
 | `T` | Open the thread list |
-| `G` | Select and centre the current stack frame's execution BCI or decompiled line |
+| `G` | Select and center the current stack frame's execution BCI or decompiled line |
 | `M` | Open locals |
 | `Z` | Open breakpoints |
 | `*` | Freeze or restore the analysis thread set |
@@ -205,8 +203,7 @@ Allocation hooks default to `fast`, which temporarily instruments
 method-exit or allocation callbacks, and the probe is removed with the last allocation hook.
 `complete` additionally enables `VM_OBJECT_ALLOC` to cover VM/native-created and already
 JIT-intrinsified Strings without an observable constructor return; this mode has JVM-wide
-allocation-event overhead. A physical
-String is de-duplicated across both paths.
+allocation-event overhead. The same String object is deduplicated across both paths.
 
 `ldc` is an opt-in literal-use path. It observes only `ldc`/`ldc_w` String constants whose value can
 match an LDC-enabled hook, then pauses at the executing method and BCI with `returnState=ldc`. It
@@ -219,7 +216,7 @@ rule. Agent infrastructure and `java.lang.String` itself are excluded to prevent
 Content is prefiltered in Java before entering native/JVMTI code, then confirmed before creator
 frames are captured. Creator class/method/descriptor patterns
 must match one frame, while any frame may satisfy them; leaving all three as `*` avoids the full
-stack walk. Patterns default to `*` and case-sensitive. `once` is `max=1`, `max=N` limits emitted
+stack walk. Patterns default to `*` and are case-sensitive. `once` is `max=1`, `max=N` limits emitted
 stops, and `sample=N` emits every Nth semantic match. Narrow filters and bounded policies are
 recommended for high-allocation workloads. `once` and bounded hooks also turn off the bridge hot
 path when no armed allocation hook remains. A bounded hook is shown as `DONE` after reaching its
@@ -487,7 +484,7 @@ debugger sample <all-thread-index> [depth] [radius]
 
 The TUI `frames` view lists every captured frame with its exact method descriptor and BCI.
 `@` marks the actual suspension/sample point and `>` marks the selected inspection frame.
-Use `Enter` for Debug, `B` for Bytecode, `S` for method Decompile, and `G` to centre that
+Use `Enter` for Debug, `B` for Bytecode, `S` for method Decompile, and `G` to center that
 frame's execution point. Method-level Decompile uses the BCI mapping to highlight the
 corresponding decompiled line. Native frames have BCI `-1`; select a Java caller for bytecode.
 

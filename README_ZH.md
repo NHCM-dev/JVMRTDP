@@ -1,6 +1,6 @@
 # JVMRTDP 3.0.0
 
-[English](README.md) · [文档目录](docs/README.md) · [Java API](docs/JAVA-API_ZH.md) · [MCP 与模型接入](docs/LLM.md)
+[English](README.md) · [文档目录](docs/README.md) · [Java API](docs/JAVA-API.md) · [MCP 与模型接入](docs/LLM.md)
 
 **面向本机 HotSpot JVM 的运行时检查、调试与诊断工具。**
 
@@ -95,7 +95,7 @@ java -jar build/libs/JVMRTDP-3.0.0.jar tool threads --snapshot examples/diagnost
 java -jar build/libs/JVMRTDP-3.0.0.jar tool frames --snapshot examples/diagnostics.json stop=0
 ```
 
-示例包含两个线程，以及位于 `demo.Queue.poll()I` 源码第 24 行（BCI 2）的调试停止点。工具以 JSON 返回结果，可供其他程序处理。参数、过滤和分页见[诊断工具指南](docs/TOOLS_ZH.md)。
+示例包含两个线程，以及位于 `demo.Queue.poll()I` 源码第 24 行（BCI 2）的调试停止点。工具以 JSON 返回结果，可供其他程序处理。参数、过滤和分页见[诊断工具指南](docs/TOOLS.md)。
 
 ### 教程二：诊断自己的 Java 测试程序
 
@@ -149,7 +149,7 @@ exit
 | F2 | 切换至 CLI |
 | Q | 返回或退出 |
 
-CLI 和 TUI 共享目标会话。完整命令及快捷键见[命令参考](docs/COMMANDS_ZH.md)。
+CLI 和 TUI 共享目标会话。完整命令及快捷键见[命令参考](docs/COMMANDS.md)。
 
 ## 作为 Java 库使用
 
@@ -190,7 +190,7 @@ public class Example {
 }
 ```
 
-进一步使用请参阅 [Java 库指南](docs/LIBRARY_ZH.md)、[Java API](docs/JAVA-API_ZH.md) 和[示例源码](examples/library/LibraryExample.java)。
+进一步使用请参阅 [Java 库指南](docs/LIBRARY.md)、[Java API](docs/JAVA-API.md) 和[示例源码](examples/library/LibraryExample.java)。
 
 ## 项目结构
 
@@ -224,12 +224,12 @@ public class Example {
 | --- | --- |
 | 构建、交叉编译、打包与签名 | [Build](docs/BUILD.md) |
 | 连接、使用与排障 | [Operations](docs/OPERATIONS.md) |
-| CLI、TUI 和调试器 | [命令参考](docs/COMMANDS_ZH.md) |
-| Java 库与 API | [库指南](docs/LIBRARY_ZH.md) · [API 参考](docs/JAVA-API_ZH.md) |
-| 批处理及 .jrd 脚本 | [脚本指南](docs/SCRIPTING_ZH.md) |
-| 离线诊断及 SDK | [工具指南](docs/TOOLS_ZH.md) |
+| CLI、TUI 和调试器 | [命令参考](docs/COMMANDS.md) |
+| Java 库与 API | [库指南](docs/LIBRARY.md) · [API 参考](docs/JAVA-API.md) |
+| 批处理及 .jrd 脚本 | [脚本指南](docs/SCRIPTING.md) |
+| 离线诊断及 SDK | [工具指南](docs/TOOLS.md) |
 | MCP 及模型接入 | [LLM 指南](docs/LLM.md) |
-| 内部架构与 JVMTI | [架构](docs/ARCHITECTURE.md) · [JVMTI 覆盖范围](docs/JVMTI-API-COVERAGE_ZH.md) |
+| 内部架构与 JVMTI | [架构](docs/ARCHITECTURE.md) · [JVMTI 覆盖范围](docs/JVMTI-API-COVERAGE.md) |
 | 测试及性能 | [测试](docs/TESTING.md) · [性能](docs/PERFORMANCE.md) |
 
 ## 使用注意事项

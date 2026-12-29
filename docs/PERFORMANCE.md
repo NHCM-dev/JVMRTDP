@@ -1,4 +1,4 @@
-# Performance checks · 性能回归
+# Performance checks
 
 [Docs](README.md) · [Build](BUILD.md) · [Operations](OPERATIONS.md)
 
@@ -6,7 +6,7 @@
 
 Build the JAR first. Use the same full JDK 21 for `javac` and `java`. The [probe](../tests/PerformanceProbe.java) launches a disposable child, checks that discovery finds it, then measures three connections to that child. No existing process is selected. A failed assertion or abnormal exit invalidates the run.
 
-在 Windows PowerShell 中执行以下命令。第三次运行会用预加载的原生库测试调试器，暂停和恢复探针自己的工作线程。
+Run the following commands in Windows PowerShell. The third probe invocation uses a preloaded native library and exercises the debugger against the probe's own worker thread.
 
 ```powershell
 $jar = "build/libs/JVMRTDP-3.0.0.jar"
@@ -40,7 +40,7 @@ java -cp "build/bench:$jar" PerformanceProbe debug build/native-install/natives/
 
 Use several independent runs on an idle host and record JDK, architecture and library mode. Separate cold and warm starts. Five scan samples make p95 the slowest measurement in that run. OS scheduling, JVM startup, local disk activity and the number of visible processes affect the results. This is a regression check, not a throughput or latency guarantee.
 
-## 3.0.0 local sample · 本地样本
+## 3.0.0 local sample
 
 A single preloaded run on the development machine gave the following medians. The same test measured reading active IDs and fetching complete state on a paused fixture. Both runs checked handle counts before and after the queries.
 
@@ -49,11 +49,11 @@ A single preloaded run on the development machine gave the following medians. Th
 | Windows x64, JDK 21 | 0.557 ms | 0.985 ms | 2.019 ms |
 | Ubuntu WSL2 x64, JDK 25 | 0.419 ms | 0.735 ms | 1.156 ms |
 
-这是不同操作在同一版本内的比较。Windows 上另一次动态加载测试中，扫描中位数约 97 毫秒，五次中最慢约 2 秒。第一次连接耗时约 693 毫秒，后两次分别为 1083 和 59 毫秒。补充检查 Java 启动器会增加扫描开销。已知 PID 时可跳过进程列表，直接运行 `java -jar build/libs/JVMRTDP-3.0.0.jar attach <pid>`。
+These figures compare operations within the same release. In a separate Windows dynamic-loading run, the median discovery time was approximately 97 ms, and the slowest of five samples was approximately two seconds. The three connection times were approximately 693, 1083, and 59 ms. Supplemental launcher discovery adds scanning overhead. These are historical local measurements, not performance guarantees.
 
 ## Cache and lifetime
 
-- PID 指定连接不再重复扫描所有进程。Windows 下短暂记住已经排除的进程身份，最多 10 秒。JDK 8 仅使用 Attach 提供者。
-- 加载包名按会话缓存，类加载或卸载计数发生变化时刷新，最长保留一秒。符号搜索每次最多保持一个归档打开，搜索结束即关闭。
-- 调试轮询仅请求暂停序号。发现新暂停后才抓取完整状态。单步等待由 2 毫秒逐渐增加至 40 毫秒。批量释放快照引用，每批最多 256 个。
-- 调试模式检查查询前后保留的对象数，并确认恢复线程和释放快照后句柄数回到初值。交互验收见[验证步骤](ARCHITECTURE.md#verification)。
+- Attaching to a specified PID does not repeat full discovery. On Windows, excluded process identities are cached for at most ten seconds. JDK 8 uses only the Attach provider.
+- Loaded-package names are cached per session for at most one second and refreshed when class load/unload counts change. Symbol searches keep at most one archive open and close it when the search ends.
+- Debugger polling initially requests only active stop IDs, fetching full state when a new stop appears. The step-wait interval increases from 2 ms to 40 ms. Snapshot references are released in batches of at most 256.
+- Debug mode checks retained-object counts before and after queries and verifies that handle counts return to baseline after the thread resumes and snapshots are released. See [verification](ARCHITECTURE.md#verification) for interactive checks.

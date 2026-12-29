@@ -14,4 +14,4 @@
 - [Native builds](docs/BUILD.md) covers CMake, Zig, resource paths and signing.
 - [Session lifecycle](docs/OPERATIONS.md) covers local access requirements and diagnostics.
 - [Java API](docs/JAVA-API.md) covers typed sessions.
-- [Documentation index](docs/README.md) links the command, scripting and JVMTI guides in both languages.
+- [Documentation index](docs/README.md) links the command, scripting and JVMTI guides in English.

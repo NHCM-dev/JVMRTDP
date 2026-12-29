@@ -1,14 +1,14 @@
-# 端到端测试 · End-to-end tests
+# End-to-end tests
 
-[文档导航](README.md) · [构建 JAR](BUILD.md) · [基础回归](ARCHITECTURE.md#verification) · [性能测量](PERFORMANCE.md)
+[Documentation](README.md) · [Build](BUILD.md) · [Platform verification](ARCHITECTURE.md#verification) · [Performance](PERFORMANCE.md)
 
-[测试入口](../tests/e2e/run.py)用 `javac -g` 在临时目录编译[订单服务](../tests/e2e/OrderService.java)，从可执行 JAR 提取当前平台的原生库，启动时预加载它。测试只连接自己创建的子进程。完整场景会先用 CLI 调试，再用 TUI 重新连接同一进程，最后要求订单线程和 JVM 正常退出。
+The [test runner](../tests/e2e/run.py) compiles the [order-service fixture](../tests/e2e/OrderService.java) in a temporary directory using `javac -g`, extracts the native library for the current platform from the executable JAR, and starts the fixture with that library preloaded. Tests connect only to the child process they create. The full scenario exercises the CLI, reconnects to the same fixture through the TUI, and verifies that the order worker and JVM exit normally.
 
-## 运行
+## Running the suite
 
-先按[构建说明](BUILD.md)生成 `build/libs/JVMRTDP-<VERSION>.jar`。在仓库根目录运行，使用 Python 3.11+ 和完整 JDK 21 或 25。确认 `java` 和 `javac` 来自同一套 JDK。
+Follow the [build guide](BUILD.md) to produce `build/libs/JVMRTDP-<VERSION>.jar`. Run from the repository root with Python 3.11 or later and a full JDK 21 or 25. Ensure that `java` and `javac` come from the same JDK.
 
-Windows 的 TUI 测试需要 ConPTY。以下命令把额外依赖放在构建目录里。
+On Windows, TUI tests require ConPTY. Install the additional dependency into the build directory:
 
 ```powershell
 python -m pip install --only-binary=:all: --target build/terminal-test pywinpty==3.1.2
@@ -16,28 +16,28 @@ $env:PYTHONPATH = 'build/terminal-test'
 python tests/e2e/run.py --report build/reports/e2e/windows.json
 ```
 
-Linux 直接用标准库的 PTY。如果在 Windows 上交叉构建了[双平台 JAR](BUILD.md#portable)，可以在 WSL 中对同一文件运行以下命令。
+Linux uses the standard-library PTY implementation. If you have built a [dual-platform JAR](BUILD.md#portable) on Windows, you can run the Linux test against that same file from WSL.
 
 ```sh
 python3 tests/e2e/run.py --report build/reports/e2e/linux.json
 ```
 
-使用 `--only cli` 可省去终端依赖，仍会执行 SDK、MCP 和模型适配器测试。使用 `--only tui` 可单独重现界面问题，其中包含 F2 切换到 CLI 的步骤。macOS 的 CI 运行 `--only cli`，另由平台测试验证签名。
+Use `--only cli` to skip the terminal dependency while retaining diagnostic SDK, MCP, and model-adapter checks. Use `--only tui` to isolate terminal interaction issues, including the transition to the CLI with F2. For macOS, start with `--only cli` and run the separate platform signature checks; macOS runtime validation is still pending.
 
-## 怎样判定通过
+## Acceptance criteria
 
-| 检查 | 预期行为 |
+| Check | Expected behavior |
 | --- | --- |
-| CLI 与类解析 | 找到两个 `price` 重载，CFR、Procyon 和字节码均显示 `multiplyExact`。校验导出的 class、引用保存与释放、脚本分支和批处理。 |
-| 调试 | `shop-worker` 在指定重载入口暂停。读取局部变量和栈帧，检查源码行对应乘法，独立计时线程继续前进。单步后跳出到调用者，再继续执行。 |
-| 订单状态 | 4 × 250 分打九折，加预热的 100 分得到 1000 分。字段写入监视命中后累计到 1400 分。数量为零触发异常，订单被拒绝，收入不变。 |
-| 断开与重连 | 在断点处执行 `back`，当前和下一笔订单各增加 50 分。TUI 重连后继续下单，F7 单步、F8 恢复。按 Q 断开后还要再完成一笔订单，完整场景最终收入为 1780 分。 |
-| [诊断接口](../tests/e2e/diagnostics.py) | 比对 JSON、JSONL、Python SDK 和 MCP 的断点与调用栈。逐个调用 10 个离线工具，核对资源、提示模板和异常请求后的响应。实时 `runtime_stats` 在已连接的 CLI 中验证。 |
-| [终端交互](../tests/e2e/terminal.py) | 验证列表筛选、指定 PID、帮助、视图搜索、线程列表、窗口缩放、F2 后首条命令、上下文保留及退出。 |
-| 模型适配器 | 本机 HTTP 模拟服务依次请求 `stops` 和 `stop_details`，根据结果回答暂停位置。检查原始快照中的测试局部变量标记未进入工具响应和模型请求。无需密钥或外部服务。 |
+| CLI and class analysis | Find both `price` overloads; CFR, Procyon, and bytecode output show `multiplyExact`. Verify exported class data, reference lifecycle, script branches, and batch execution. |
+| Debugger | The fixture's `shop-worker` pauses in the selected overload. Stack and local metadata identify the multiplication line while the independent timer advances. Stepping, stepping out, and continuing succeed. |
+| Order state | The fixture verifies revenue of 1,000 cents after the discounted order and warm-up, and 1,400 cents after the field-watch scenario. A zero-quantity order is rejected without changing revenue. |
+| Disconnect and reconnect | The fixture continues processing after disconnects and completes the full scenario with 1,780 cents in revenue. |
+| [Diagnostic interfaces](../tests/e2e/diagnostics.py) | Compare JSON, JSONL, Python SDK, and MCP stop/frame data. Exercise all ten offline tools, resources, prompts, and recovery from invalid requests. Verify live statistics in the fixture's CLI session. |
+| [Terminal interaction](../tests/e2e/terminal.py) | Verify filtering, PID entry, help, view search, thread listing, resizing, switching to the CLI, context preservation, and exit. |
+| Model adapter | A local mock HTTP service queries the stops and stop details. The test verifies that a fixture-local marker does not appear in projected tool responses or model requests. No API key or external service is required. |
 
-`--report` 只在本轮全部通过后写出 JSON。核对进程退出码和报告里的 `jarSha256`，避免把以前的结果当作本轮报告。临时目录随测试退出清理，报告仅保留测试所需的诊断元数据。
+The runner writes the JSON report specified by `--report` only after all selected checks pass. Check the process exit code and the report's `jarSha256` to avoid mistaking a previous report for a current result. Temporary directories are cleaned up when the test exits; the report retains the diagnostic metadata needed for validation.
 
-## 覆盖边界
+## Coverage limits
 
-另跑[平台测试](ARCHITECTURE.md#verification)覆盖动态加载、关闭 PerfData 和 JAR 预加载，运行 `python sdk/smoke.py` 检查 Node.js 和 Python SDK。终端测试核对按键、文本和业务结果，无法判断所有字体、配色及终端模拟器上的视觉效果。模拟模型验证协议和工具调用流程，不能评估真实模型的回答质量。
+Run the [platform checks](ARCHITECTURE.md#verification) separately to cover dynamic loading, disabled PerfData, and native-library preloading. Run `python sdk/smoke.py` to check the Node.js and Python SDKs. Terminal tests verify keys, text, and fixture results, not the appearance of every font, color scheme, or terminal emulator. The mock model checks the protocol and tool-calling flow, not the quality of a real model's answers.

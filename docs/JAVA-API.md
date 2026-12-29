@@ -2,8 +2,6 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-[English](JAVA-API.md) | [中文](JAVA-API_ZH.md)
-
 This is the practical reference for embedding JVMRTDP 3.0.0. It complements the generated
 Javadoc: this guide explains which API to choose, what each callback contains, how debugger stops
 work, and which handles must be closed.
@@ -505,7 +503,7 @@ stack walk is performed when all creator patterns are wildcards. `FAST` (the def
 adds lightweight probes to `String.<init>` returns and prefilters content in Java before
 native/JVMTI work; it does not subscribe to global method-exit or allocation events. `COMPLETE`
 adds `VM_OBJECT_ALLOC` for VM/native-created or already JIT-intrinsified Strings and therefore
-has JVM-wide allocation-event overhead. One physical object is de-duplicated across both paths.
+has JVM-wide allocation-event overhead. The same object is deduplicated across both paths.
 `includeLdc(true)` additionally observes executions of matching String constants. Already-loaded
 methods receive precise JVMTI breakpoints without retransformation, while filtered probes cover
 future class loads. It reports `returnState() == "ldc"` and stops at the method/BCI executing `ldc`
@@ -538,7 +536,7 @@ attach. Prefer fast mode, narrow patterns, sampling, and hit limits for producti
 
 These calls map closely to JVMTI and can fail with a named `JVMTI_ERROR_*` when the phase,
 capability, object, frame or method does not support the operation. Consult
-[JVMTI API coverage](JVMTI-API-COVERAGE.md) for the native function-by-function support matrix.
+[JVMTI API coverage](JVMTI-API-COVERAGE.md) for the functional coverage and limitations.
 
 ## 16. Error and lifecycle checklist
 
@@ -553,4 +551,4 @@ capability, object, frame or method does not support the operation. Consult
 - Do not expect redefine to add/remove fields or methods or change inheritance.
 - Serialize Context/workspace/debugger mutations unless the API explicitly documents concurrency.
 
-<!-- English is the canonical Java API reference. -->
+

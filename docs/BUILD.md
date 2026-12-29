@@ -1,14 +1,14 @@
-# Build and packaging · 构建与打包
+# Build and packaging
 
 [Docs](README.md) · [Operating the controller](OPERATIONS.md)
 
-## Host build · 本机构建
+## Host build
 
 [VERSION](../VERSION) supplies the Gradle artifact version, the Java build information and the CMake native version. Rebuild all bundled libraries together after an upgrade.
 
 Run Gradle with a full JDK 21. The wrapper uses the Java 8 toolchain to build the Java sources, source-vendored decompilers and target bridge. Install both JDKs. Use `sh gradlew -q javaToolchains` to confirm discovery. If needed, set `org.gradle.java.installations.paths` to the JDK directories in your local Gradle properties.
 
-用完整 JDK 21 启动 Gradle，另装 JDK 8 提供 Java 8 编译器、`tools.jar`、JNI 和 JVMTI 头文件。需要 CMake 3.20+ 与 C++17 工具链。控制端运行时不需要 CMake。
+The JDK 8 installation supplies `tools.jar` and the JNI/JVMTI headers. Building requires CMake 3.20 or later and a C++17 toolchain. CMake is not required to run the controller.
 
 | Host | Compiler | Command |
 | --- | --- | --- |
@@ -16,9 +16,9 @@ Run Gradle with a full JDK 21. The wrapper uses the Java 8 toolchain to build th
 | Linux x64 | GCC or Clang, Make or Ninja | `sh gradlew build` |
 | macOS | Xcode command line tools, codesign | `sh gradlew build` |
 
-Gradle invokes CMake configure, build and install. Use `-Pcmake=/path/to/cmake` for a non-default executable. The host library goes into `build/native-install/natives/<os>-<arch>/`. The executable is `build/libs/JVMRTDP-3.0.0.jar`. The lighter `jvmrtdp-3.0.0-library.jar` relies on external dependencies. `publishAgentNative` copies host output to `natives/<os>-<arch>/`. Keep the Java code and libraries from the same revision.
+Gradle invokes CMake to configure, build, and install the native library. Use `-Pcmake=/path/to/cmake` for a non-default executable. The host library goes into `build/native-install/natives/<os>-<arch>/`. The executable is `build/libs/JVMRTDP-3.0.0.jar`. The lighter `jvmrtdp-3.0.0-library.jar` relies on external dependencies. `publishAgentNative` copies host output to `natives/<os>-<arch>/`. Keep the Java code and libraries from the same revision.
 
-只编译原生库时，在仓库根目录执行下列命令。`JAVA_HOME` 应指向目标平台的 JDK 根目录。CMake 仅读取头文件，运行时由 JVM 提供 JNI/JVMTI 函数表。
+To build only the native library, run the following commands from the repository root. Set `JAVA_HOME` to the JDK root for the target platform. CMake consumes the JNI/JVMTI headers; the JVM provides the function tables at runtime.
 
 ```sh
 cmake -S . -B build/manual -DCMAKE_BUILD_TYPE=Release
@@ -27,11 +27,11 @@ cmake --install build/manual --config Release --prefix build/manual-install
 ```
 
 <a id="portable"></a>
-## Windows → Linux x64 with Zig · 双平台 JAR
+## Windows-to-Linux x64 cross-compilation with Zig
 
 Install Zig and Ninja on Windows. Supply Linux JDK headers including `include/linux/jni_md.h`. The following PowerShell example copies the headers from an Ubuntu WSL distribution with a full JDK. If a Linux JDK is already extracted on Windows, skip the copy and point `-PzigLinuxJdk` at its root.
 
-在 Windows 仓库根目录运行。WSL 必须能访问当前工作目录，`javac` 应位于 Linux JDK 的 `bin` 目录。`clean` 会删除 `build` 里的头文件副本，执行后需重新复制，或将头文件放在构建目录外。
+Run these commands in the Windows repository root. WSL must be able to access the working directory, and `javac` must be available from the Linux JDK. The `clean` task removes the headers copied into `build`; copy them again afterward or keep them outside the build directory.
 
 ```powershell
 zig version
@@ -48,16 +48,16 @@ natives/windows-x86_64/jvmrtdp-agent.dll
 natives/linux-x86_64/libjvmrtdp-agent.so
 ```
 
-For separately built libraries, use `-PextraNatives=/absolute/path/to/natives`. The directory contains platform subdirectories, for example `macos-aarch64/libjvmrtdp-agent.dylib`. Multiple builds of the same path are rejected. A subsequent ordinary `build` only includes host resources. Preserve the portable artifact or supply the properties on every release build.
+For separately built libraries, use `-PextraNatives=/absolute/path/to/natives`. The directory contains platform subdirectories, for example `macos-aarch64/libjvmrtdp-agent.dylib`. Duplicate native resource paths are rejected. A subsequent ordinary `build` only includes host resources. Preserve the portable artifact or supply the properties on every release build.
 
-可以同时使用 `-PzigLinuxJdk` 和 `-PextraNatives`。额外目录只放缺少的平台，避免重复。每次打包都会同步资源，未指定时将恢复本机版本。
+You can combine `-PzigLinuxJdk` and `-PextraNatives`. Include only missing platforms in the extra directory to avoid duplicate resource paths. Packaging synchronizes the resources on every build; omitting these properties restores the host-only package.
 
 <a id="macos"></a>
-## macOS · 架构、签名与分发
+## macOS: Architecture, signing and distribution
 
 Build each architecture on a Mac with the matching JDK and SDK. CMake maps Apple `arm64` to `macos-aarch64` and Intel to `macos-x86_64`. The **target JVM architecture** decides which library to load, including when running through Rosetta. A single CMake build produces one architecture. Collect signed outputs using `-PextraNatives`.
 
-本地开发默认用 `codesign --sign -` 临时签名。正式发行时，把钥匙串中可用的 Developer ID Application 身份交给 Gradle。私钥和凭据留在钥匙串，签名后不要再 strip、修改或合并该文件。
+Local development uses ad hoc signing (`codesign --sign -`) by default. For distribution, pass a Developer ID Application identity available in your keychain to Gradle. Keep signing credentials in the keychain; do not strip, modify, or merge the library after signing.
 
 ```sh
 security find-identity -v -p codesigning
@@ -71,4 +71,4 @@ unzip -p build/libs/JVMRTDP-3.0.0.jar natives/macos-aarch64/libjvmrtdp-agent.dyl
 
 The two digests must match. A standalone build accepts `-DJVMRTDP_SIGN_IDENTITY=...`. Build the default CMake target before installing so that `signAgent` runs. An ad hoc signature has no Team ID. With [Apple library validation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation), a hardened host may require Apple or matching Team ID signatures. Verify the actual JVM host policy. A valid Developer ID signature alone does not guarantee loading. For external distribution follow [Apple's notarization workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
-目标应用启用库验证时，先核对实际宿主与动态库的 Team ID。无法满足签名要求时请联系宿主维护者。不要关闭 SIP 或改签第三方 JVM。当前 macOS 构建、签名和运行都需要实机验证，验收步骤见[测试说明](ARCHITECTURE.md#verification)。
+If the host enforces library validation, check its Team ID against the library's signature. Consult the host maintainer when the policy cannot be satisfied. Do not disable SIP or re-sign third-party JVMs. macOS build, signing, and runtime behavior still require validation on actual hardware; see [verification](ARCHITECTURE.md#verification).
