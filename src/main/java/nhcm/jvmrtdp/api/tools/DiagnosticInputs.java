@@ -32,8 +32,10 @@ final class DiagnosticInputs {
         List<JsonObject> stops = rows(root, "stops", "index", "thread", "reason", "class", "method",
                 "descriptor", "bci", "sourceLine");
         Map<Integer, List<JsonObject>> frames = new HashMap<>();
+        Map<Integer, JsonObject> locations = new HashMap<>();
         Map<String, Integer> states = new TreeMap<>();
         for (JsonObject thread : threads) states.merge(required(thread, "state"), 1, Integer::sum);
+        int rowIndex = 0;
         for (JsonElement value : root.getAsJsonArray("stops")) {
             JsonObject stop = value.getAsJsonObject();
             JsonElement index = stop.get("index");
@@ -41,6 +43,7 @@ final class DiagnosticInputs {
                     || !index.getAsString().matches("[0-9]{1,9}") || frames.containsKey(index.getAsInt())) {
                 throw new IllegalArgumentException("Invalid stop index");
             }
+            locations.put(index.getAsInt(), stops.get(rowIndex++));
             frames.put(index.getAsInt(), rows(stop, "frames", "depth", "class", "method", "descriptor",
                     "bci", "native", "platform"));
         }
@@ -50,6 +53,12 @@ final class DiagnosticInputs {
         tools.add("threads", "List snapshot thread names and states.", a -> page(threads, a), FILTER, OFFSET, LIMIT);
         tools.add("stops", "List paused threads and source locations in the snapshot.", a -> page(stops, a),
                 FILTER, OFFSET, LIMIT);
+        tools.add("stop_details", "Get one stop and its first five stack frames. Use an index from stops.", a -> {
+            int id = a.get("stop").getAsInt();
+            if (!locations.containsKey(id)) throw new IllegalArgumentException("Unknown stop index");
+            return object("capturedAt", summary.get("capturedAt"), "stop", locations.get(id).deepCopy(),
+                    "frames", page(frames.get(id), object("limit", 5)));
+        }, STOP);
         tools.add("frames", "List stack locations for a stop index from stops.", a -> {
             List<JsonObject> stack = frames.get(a.get("stop").getAsInt());
             if (stack == null) throw new IllegalArgumentException("Unknown stop index");
@@ -123,10 +132,17 @@ final class DiagnosticInputs {
         String filter = args.has("filter") ? args.get("filter").getAsString().toLowerCase(Locale.ROOT) : "";
         int count = 0;
         JsonArray items = new JsonArray();
-        for (JsonObject row : rows) {
-            if (!filter.isEmpty() && row.entrySet().stream().noneMatch(e ->
-                    e.getValue().getAsString().toLowerCase(Locale.ROOT).contains(filter))) continue;
-            if (count++ >= offset && items.size() < limit) items.add(row.deepCopy());
+        if (filter.isEmpty()) {
+            count = rows.size();
+            for (int i = offset; i < count && items.size() < limit; i++) items.add(rows.get(i).deepCopy());
+        } else {
+            for (JsonObject row : rows) {
+                for (JsonElement value : row.asMap().values()) {
+                    if (!value.getAsString().toLowerCase(Locale.ROOT).contains(filter)) continue;
+                    if (count++ >= offset && items.size() < limit) items.add(row.deepCopy());
+                    break;
+                }
+            }
         }
         JsonObject page = object("total", count, "offset", offset, "items", items);
         if (offset + (long) items.size() < count) page.addProperty("nextOffset", offset + items.size());

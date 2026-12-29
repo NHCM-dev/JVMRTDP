@@ -55,9 +55,9 @@ public final class ToolCli {
         } else if ("ask".equals(command) && !args.isEmpty()) {
             DiagnosticChat.Model model = DiagnosticChat.chatCompletions(System.getenv("JVMRTDP_LLM_URL"),
                     System.getenv("JVMRTDP_LLM_MODEL"), System.getenv("JVMRTDP_LLM_KEY"));
-            String answer = new DiagnosticChat(tools, model).ask(String.join(" ", args));
-            write(output, json ? Json.object("answer", answer).toString()
-                    : answer.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]|[\\x80-\\x9f]", ""));
+            JsonObject result = new DiagnosticChat(tools, model).askDetailed(String.join(" ", args));
+            write(output, json ? result.toString()
+                    : result.get("answer").getAsString().replaceAll("[\\p{Cntrl}&&[^\\n\\t]]|[\\x80-\\x9f]", ""));
         } else throw new IllegalArgumentException("Invalid " + command + " arguments. See --help");
     }
 

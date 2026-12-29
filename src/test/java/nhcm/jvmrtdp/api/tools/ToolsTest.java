@@ -72,6 +72,8 @@ class ToolsTest {
         assertFalse(fromLines.call("stops", object()).toString().contains("secret"));
         assertFalse(fromLines.call("threads", object()).toString().contains("secret"));
         assertFalse(fromLines.call("frames", object("stop", 2)).toString().contains("secret"));
+        assertFalse(fromLines.call("stop_details", object("stop", 2)).toString().contains("secret"));
+        assertThrows(IllegalArgumentException.class, () -> fromLines.call("stop_details", object("stop", 0)));
         assertTrue(fromLines.call("threads", object()).toString().contains("线程"));
     }
 
@@ -99,6 +101,57 @@ class ToolsTest {
         assertEquals("ok", parse(lines[6]).get("id").getAsString());
         assertTrue(parse(lines[6]).getAsJsonObject("result").has("structuredContent"));
         assertEquals(object(), parse(lines[7]).get("result"));
+    }
+
+    @Test void mcpCannotReadFilesOrOfferPromptsForUnboundData() throws IOException {
+        String input = request(1, "initialize", object("protocolVersion", "2024-11-05", "capabilities", object(),
+                        "clientInfo", object("name", "test", "version", "1")))
+                + object("jsonrpc", "2.0", "method", "notifications/initialized") + "\n"
+                + request(2, "resources/read", object("uri", "file:///tmp/local"))
+                + request(3, "prompts/get", object("name", "triage_snapshot"))
+                + request(4, "resources/list", object())
+                + request(5, "tools/call", object("name", "build_info"));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new McpServer(new JvmTools()).serve(new ByteArrayInputStream(input.getBytes(UTF_8)), out);
+        String[] lines = out.toString("UTF-8").split("\n");
+        assertEquals(-32002, parse(lines[1]).getAsJsonObject("error").get("code").getAsInt());
+        assertEquals(-32602, parse(lines[2]).getAsJsonObject("error").get("code").getAsInt());
+        assertEquals(1, parse(lines[3]).getAsJsonObject("result").getAsJsonArray("resources").size());
+        assertFalse(parse(lines[4]).getAsJsonObject("result").has("structuredContent"));
+    }
+
+    @Test void modelTraceCachesOnlyStaticResultsAndOmitsValues() throws IOException {
+        AtomicInteger reads = new AtomicInteger();
+        JvmTools tools = new JvmTools().withRuntime(() ->
+                new RemoteRuntimeStats(1, 2, reads.incrementAndGet(), 4, 5, 6, 7, 8));
+        JsonObject result = new DiagnosticChat(tools, (messages, functions) -> {
+            if (messages.size() > 2) return object("role", "assistant", "content", "ok");
+            JsonArray calls = new JsonArray();
+            for (String name : new String[]{"build_info", "build_info", "runtime_stats", "runtime_stats", "secret"}) {
+                calls.add(object("id", "call-" + calls.size(), "function", object("name", name, "arguments", object())));
+            }
+            return object("role", "assistant", "tool_calls", calls);
+        }).askDetailed("diagnostics");
+        assertEquals(2, reads.get());
+        JsonArray calls = result.getAsJsonArray("calls");
+        assertTrue(calls.get(1).getAsJsonObject().get("cached").getAsBoolean());
+        assertFalse(calls.get(4).getAsJsonObject().get("success").getAsBoolean());
+        assertFalse(result.toString().contains("secret"));
+        assertFalse(result.toString().contains("liveThreads"));
+    }
+
+    @Test void finalAnswerAfterEightCallsGetsNoAdditionalTools() throws IOException {
+        DiagnosticChat chat = new DiagnosticChat(new JvmTools(), (messages, functions) -> {
+            if (messages.size() > 2) {
+                assertEquals(0, functions.size());
+                return object("role", "assistant", "content", "done");
+            }
+            JsonArray calls = new JsonArray();
+            for (int i = 0; i < 8; i++) calls.add(object("id", "call-" + i,
+                    "function", object("name", "build_info", "arguments", "{}")));
+            return object("role", "assistant", "tool_calls", calls);
+        });
+        assertEquals("done", chat.ask("version?"));
     }
 
     private static String request(Object id, String method, JsonObject params) {

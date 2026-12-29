@@ -55,7 +55,11 @@ export class Client {
   }
 
   async ask(question) {
-    return (await this.#run("ask", ["--json", "--", question])).answer;
+    return (await this.askDetailed(question)).answer;
+  }
+
+  askDetailed(question) {
+    return this.#run("ask", ["--json", "--", question]);
   }
 
   mcp() {

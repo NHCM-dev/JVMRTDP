@@ -49,7 +49,10 @@ class Client:
             arguments["offset"] = page["nextOffset"]
 
     def ask(self, question: str) -> str:
-        return self._run("ask", "--json", "--", question)["answer"]
+        return self.ask_detailed(question)["answer"]
+
+    def ask_detailed(self, question: str) -> dict:
+        return self._run("ask", "--json", "--", question)
 
     def mcp(self) -> dict:
         return {"command": self._command[0], "args": [*self._command[1:], "mcp", *self._inputs]}

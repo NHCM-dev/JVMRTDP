@@ -20,6 +20,8 @@ export class Client {
   call(name: "snapshot_summary"): Promise<{capturedAt: string; threads: number; stops: number; states: Record<string, number>}>;
   call<T extends PagedTool>(name: T, ...args: Query<T>): Promise<{items: Row[]; total: number; offset: number; nextOffset?: number}>;
   rows<T extends PagedTool>(name: T, ...args: Query<T>): AsyncGenerator<Row>;
+  call(name: "stop_details", args: {stop: number}): Promise<{capturedAt: string; stop: Row; frames: {items: Row[]; total: number; offset: number; nextOffset?: number}}>;
   ask(question: string): Promise<string>;
+  askDetailed(question: string): Promise<{answer: string; rounds: number; calls: {name: string; success: boolean; cached: boolean}[]}>;
   mcp(): {command: string; args: string[]};
 }

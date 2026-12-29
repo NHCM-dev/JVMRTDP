@@ -25,7 +25,7 @@ The sample contains two threads. The breakpoint stopped `worker-1` in `demo.Queu
 | Input | Tools | Scope |
 | --- | --- | --- |
 | Default | `build_info`, `describe_type`, `check_script` | Version, descriptors and .jrd syntax |
-| `--snapshot` | `snapshot_summary`, `threads`, `stops`, `frames` | v5 JSON or JSONL. Pass an index from stops as the stop argument for frames |
+| `--snapshot` | `snapshot_summary`, `threads`, `stops`, `stop_details`, `frames` | v5 JSON or JSONL. Pass an index from stops as the stop argument for frames |
 | `--class-file` | `class_summary`, `methods` | Metadata without class loading |
 | Attached Java or target CLI session | `runtime_stats` | Heap, threads, class counts and uptime |
 
@@ -65,7 +65,7 @@ $env:JVMRTDP_LLM_MODEL = 'your-tool-capable-model'
 java -jar $jar ask --snapshot $file 'Which thread stopped and where?'
 ```
 
-The built-in adapter sends the question, tool definitions and requested results to the configured endpoint only when invoked. MCP clients manage their own model connections. Each question allows four tool rounds and eight calls. Connect and read timeouts are 10 and 60 seconds. `ask --json` returns `{"answer":"..."}`. Answers are displayed as text.
+The built-in adapter sends the question, tool definitions and requested results to the configured endpoint only when invoked. MCP clients manage their own model connections. Each question allows four tool rounds and eight calls. Connect and read timeouts are 10 and 60 seconds. `ask --json` returns `answer`, `rounds` and `calls`. See [model traces and MCP prompts](LLM.md). Answers are displayed as text.
 
 ## SDKs
 

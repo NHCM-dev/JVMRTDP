@@ -25,7 +25,7 @@ java -jar $jar tools --openai --snapshot $file
 | 输入 | 可用工具 | 用途 |
 | --- | --- | --- |
 | 默认 | `build_info`、`describe_type`、`check_script` | 版本、JVM 描述符、脚本语法与跳转标签 |
-| `--snapshot` | `snapshot_summary`、`threads`、`stops`、`frames` | 读取 v5 JSON 或 JSONL，`frames` 需要 `stops` 返回的 `index` 作为 `stop` |
+| `--snapshot` | `snapshot_summary`、`threads`、`stops`、`stop_details`、`frames` | 读取 v5 JSON 或 JSONL，`frames` 需要 `stops` 返回的 `index` 作为 `stop` |
 | `--class-file` | `class_summary`、`methods` | 不加载类，仅读取类和方法元数据 |
 | 已连接的 Java 或目标 CLI 会话 | `runtime_stats` | 堆、存活线程、类数量和运行时长 |
 
@@ -63,6 +63,8 @@ echo '{"filter":"worker","limit":5}' | java -jar "$jar" tool threads - --snapsho
 
 `--snapshot` 与 `--class-file` 可以同时使用，每种输入最多一个文件，单文件上限 16 MiB。MCP 启动时读取一次，更换文件后重启服务。模型只能查询已选数据，不能选择文件、连接进程或执行命令。对外工具不会输出局部变量、对象值、返回值、字符串 Hook 内容或原始快照。线程名、类名、方法名和源码位置仍可能敏感。
 
+通过 `resources/list`、`resources/read` 获取构建信息、快照和类摘要。用 `prompts/list`、`prompts/get` 选择诊断模板。只会列出当前输入对应的资源与模板。[模型指南](LLM.md)包含完整示例。
+
 ## 模型问答
 
 `ask` 使用支持[函数调用](https://developers.openai.com/api/docs/guides/function-calling)的 Chat Completions 兼容服务。先在本地启动服务，或填写受信任的 HTTPS 完整地址。需要鉴权时用环境变量 `JVMRTDP_LLM_KEY` 提供 Bearer 密钥。请勿把密钥写入命令或仓库。
@@ -73,7 +75,7 @@ $env:JVMRTDP_LLM_MODEL = 'your-tool-capable-model'
 java -jar $jar ask --snapshot $file 'Which thread stopped and where?'
 ```
 
-只有显式使用 `ask` 或 Java 模型适配器时，内置客户端才会向配置的端点发送问题、工具定义和模型请求的工具结果。使用 MCP 时由宿主客户端决定哪些数据发送给模型。每次问答最多 4 轮工具调用、8 次查询。连接超时 10 秒，单次读取超时 60 秒。使用 `ask --json` 获取 `{"answer":"..."}`。模型输出只作文本展示。
+只有显式使用 `ask` 或 Java 模型适配器时，内置客户端才会向配置的端点发送问题、工具定义和模型请求的工具结果。使用 MCP 时由宿主客户端决定哪些数据发送给模型。每次问答最多 4 轮工具调用、8 次查询。连接超时 10 秒，单次读取超时 60 秒。使用 `ask --json` 获取 `answer`、`rounds` 和 `calls`。每项调用记录只包含工具名、是否成功和是否命中缓存。Python 使用 `ask_detailed`，Java 和 Node.js 使用 `askDetailed`。模型输出只作文本展示。
 
 ## Java、Python 与 Node.js
 

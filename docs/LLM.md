@@ -13,6 +13,34 @@
 
 Tool availability comes from the host. Query `tools/list` every new session. A standalone server starts with `build_info`, `describe_type` and `check_script`. A host can bind one v5 snapshot and one class file. Live statistics require an explicitly bound Java session. The standalone server cannot attach, write fields, run a script or read arbitrary paths.
 
+## Resources and prompts
+
+The host advertises the following [resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) and [prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) for the current inputs. Start with `resources/list` and `prompts/list`. Resources expose summaries only. Prompt messages contain guidance and no captured values.
+
+| Input | Resource URI | Prompt name |
+| --- | --- | --- |
+| Always | `jvmrtdp://diagnostics/build` | `diagnostic_plan` |
+| `--snapshot` | `jvmrtdp://diagnostics/snapshot` | `triage_snapshot` |
+| `--class-file` | `jvmrtdp://diagnostics/class` | `inspect_class` |
+
+After initialization send one request per line. The server returns `-32002` for unknown resource URIs and `-32602` for unknown prompts.
+
+```jsonl
+{"jsonrpc":"2.0","id":10,"method":"resources/read","params":{"uri":"jvmrtdp://diagnostics/snapshot"}}
+{"jsonrpc":"2.0","id":11,"method":"prompts/get","params":{"name":"triage_snapshot"}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"stop_details","arguments":{"stop":0}}}
+```
+
+`stop_details` combines capture time, the selected stop and up to five frame locations. Pass `frames.nextOffset` to the `frames` tool with the same stop index if present.
+
+## Model traces
+
+`ask --json`, Java and Node.js `askDetailed`, and Python `ask_detailed` return the same object. Existing `ask` methods return plain text. The trace records the requested tools without storing arguments or evidence in the trace. Model answers may still contain sensitive information. Repeated static calls with identical serialized arguments reuse a result within one question. Live statistics always resample. The final call after the tool budget runs out requests a text answer without tools.
+
+```json
+{"answer":"The capture has two threads.","rounds":1,"calls":[{"name":"snapshot_summary","success":true,"cached":false}]}
+```
+
 ## Instructions for a diagnostic assistant
 
 ```text
@@ -54,7 +82,7 @@ A sample answer follows.
 
 ## Protocol and failures
 
-MCP uses UTF-8 JSON-RPC over stdio. Send `initialize`, wait for the negotiated version, then send `notifications/initialized` without an ID. The server handles `ping`, `tools/list` and `tools/call`. Prefer `structuredContent` when negotiated, otherwise parse the text block as JSON after checking `isError`. The server accepts at most 1,048,576 UTF-16 units per input line. EOF ends the session.
+MCP uses UTF-8 JSON-RPC over stdio. Send `initialize`, wait for the negotiated version, then send `notifications/initialized` without an ID. The server handles `ping`, tools, resources and prompts. Prefer `structuredContent` when negotiated, otherwise parse the text block as JSON after checking `isError`. The server accepts at most 1,048,576 UTF-16 units per input line. EOF ends the session.
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"frames","arguments":{"stop":0,"limit":5}}}
