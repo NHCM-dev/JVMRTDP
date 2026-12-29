@@ -31,7 +31,7 @@ public class JvmtiCommand implements RemoteCommand {
                 + "phase|time|timer-info|current-thread.cpu-time|processors|location-format|"
                 + "class.info|class.interfaces|class.loader-classes|class.source-debug|class.constant-pool|"
                 + "method.info|method.bytecodes|method.lines|field.info|events|events.generate|verbose|retransform|redefine|"
-                + "breakpoint|debug.event-breakpoint|debug.enable|debug.disable|debug.status|debug.status-all|debug.continue|"
+                + "breakpoint|debug.event-breakpoint|debug.enable|debug.disable|debug.status|debug.status-all|debug.sequences|debug.continue|"
                 + "debug.pause-thread|debug.continue-thread|debug.continue-all|debug.step|debug.step-thread|debug.step-out|debug.step-out-thread|"
                 + "debug.locals|debug.set-local|debug.force-return|debug.force-return-void|string.alloc|"
                 + "watch|threads|thread.info|thread.state|thread.stack|thread.frame-count|"
@@ -239,6 +239,14 @@ public class JvmtiCommand implements RemoteCommand {
         }
         if ("debug.status".equals(operation) && arguments.size() == 1) {
             return success(encodeDebuggerState(handle, NativeAgent.debuggerSnapshot()));
+        }
+        if ("debug.sequences".equals(operation) && arguments.size() == 1) {
+            StringBuilder ids = new StringBuilder();
+            for (long sequence : NativeAgent.pausedSequences()) {
+                if (ids.length() > 0) ids.append(',');
+                ids.append(sequence);
+            }
+            return success(ids.toString());
         }
         if ("debug.status-all".equals(operation) && arguments.size() == 1) {
             List<String> rows = new ArrayList<String>();

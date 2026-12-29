@@ -540,6 +540,16 @@ public class RemoteJVMTIEnv extends RemoteHandle {
         return decodeDebuggerState(executeForOutput(CommandLine.of("jvmti", "debug.status")));
     }
 
+    /** Stop IDs only. This query does not allocate remote handles or fetch frames. */
+    public long[] pausedSequences() {
+        String text = executeForOutput(CommandLine.of("jvmti", "debug.sequences"));
+        if (text.isEmpty()) return new long[0];
+        String[] ids = text.split(",");
+        long[] result = new long[ids.length];
+        for (int i = 0; i < ids.length; i++) result[i] = Long.parseLong(ids[i]);
+        return result;
+    }
+
     /** Returns all current/last debugger states. Close every returned state. */
     public List<JvmDebuggerState> debuggerStates() {
         String output = executeForOutput(CommandLine.of("jvmti", "debug.status-all"));

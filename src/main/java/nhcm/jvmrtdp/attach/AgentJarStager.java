@@ -1,6 +1,7 @@
 package nhcm.jvmrtdp.attach;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,8 +30,7 @@ public class AgentJarStager {
             throw new IllegalArgumentException("Agent JAR does not exist: " + source);
         }
         try {
-            byte[] content = Files.readAllBytes(source);
-            String hash = sha256(content);
+            String hash = sha256(source);
             // A shared Unix /tmp is unsuitable for a predictable, reusable agent path.
             Path cache = java.io.File.separatorChar == '\\'
                     ? Paths.get(System.getProperty("java.io.tmpdir"))
@@ -38,18 +38,16 @@ public class AgentJarStager {
             Path directory = cache.resolve(DIRECTORY_NAME).resolve(hash);
             Path staged = directory.resolve("JVMRTDP-agent.jar");
             Files.createDirectories(directory);
-            if (isExpected(staged, content)) return staged;
+            if (isExpected(staged, hash)) return staged;
 
             Path temporary = directory.resolve("JVMRTDP-agent-" + UUID.randomUUID() + ".tmp");
-            Files.write(temporary, content);
             try {
+                Files.copy(source, temporary);
+                if (!hash.equals(sha256(temporary))) throw new IOException("Source JAR changed while staging");
                 moveIntoPlace(temporary, staged);
             } catch (IOException race) {
                 Files.deleteIfExists(temporary);
-                if (!isExpected(staged, content)) throw race;
-            }
-            if (!isExpected(staged, content)) {
-                throw new IOException("Staged agent JAR failed content verification: " + staged);
+                if (!isExpected(staged, hash)) throw race;
             }
             return staged;
         } catch (IOException exception) {
@@ -65,13 +63,16 @@ public class AgentJarStager {
         }
     }
 
-    private static boolean isExpected(Path file, byte[] expected) throws IOException {
-        return Files.isRegularFile(file) && sha256(Files.readAllBytes(file)).equals(sha256(expected));
+    private static boolean isExpected(Path file, String hash) throws IOException {
+        return Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) && hash.equals(sha256(file));
     }
 
-    private static String sha256(byte[] content) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(content);
+    private static String sha256(Path file) throws IOException {
+        try (InputStream input = Files.newInputStream(file)) {
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            byte[] block = new byte[64 * 1024];
+            for (int read; (read = input.read(block)) != -1;) sha.update(block, 0, read);
+            byte[] digest = sha.digest();
             StringBuilder result = new StringBuilder(digest.length * 2);
             for (byte value : digest) result.append(String.format("%02x", value & 0xff));
             return result.toString();

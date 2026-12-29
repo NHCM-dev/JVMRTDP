@@ -5,6 +5,8 @@ import nhcm.jvmrtdp.attach.AgentOptions;
 import nhcm.jvmrtdp.handles.JRDHandle;
 
 import java.io.IOException;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.time.Duration;
@@ -71,6 +73,7 @@ public class AgentServer implements AutoCloseable {
                 return;
             }
             client.configureBlocking(true);
+            client.socket().setTcpNoDelay(true);
             try (SocketChannel acceptedClient = client;
                  AgentConnection connection = new AgentConnection(
                          acceptedClient, handle, options, new CommandRegistry(handle))) {
@@ -85,16 +88,15 @@ public class AgentServer implements AutoCloseable {
 
     private SocketChannel awaitClient() throws IOException {
         long deadline = System.nanoTime() + ACCEPT_TIMEOUT.toNanos();
-        while (open.get() && System.nanoTime() < deadline) {
-            SocketChannel client = serverChannel.accept();
-            if (client != null) {
-                return client;
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                return null;
+        try (Selector selector = Selector.open()) {
+            serverChannel.register(selector, SelectionKey.OP_ACCEPT);
+            while (open.get() && !Thread.currentThread().isInterrupted()) {
+                SocketChannel client = serverChannel.accept();
+                if (client != null) return client;
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) break;
+                selector.select(Math.max(1L, remaining / 1_000_000L));
+                selector.selectedKeys().clear();
             }
         }
         return null;

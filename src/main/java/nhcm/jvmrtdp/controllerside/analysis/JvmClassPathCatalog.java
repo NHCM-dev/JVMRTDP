@@ -101,14 +101,16 @@ public final class JvmClassPathCatalog {
         String ownerGlob = ownerPattern == null || ownerPattern.isEmpty() ? "*" : ownerPattern;
         String memberGlob = memberPattern == null || memberPattern.isEmpty() ? "*" : memberPattern;
         List<MemberMatch> result = new ArrayList<MemberMatch>();
-        for (ClassEntry owner : classes.values()) {
-            if (loadedClassNames.contains(owner.name()) || !globMatches(ownerGlob, owner.name())) continue;
-            List<Member> members = kind == MemberKind.FIELD
-                    ? owner.metadata().fields() : owner.metadata().methods();
-            for (Member member : members) {
-                if (!globMatches(memberGlob, member.name())) continue;
-                result.add(new MemberMatch(owner, member));
-                if (result.size() >= limit) return Collections.unmodifiableList(result);
+        try (ArchiveReader archives = new ArchiveReader()) {
+            for (ClassEntry owner : classes.values()) {
+                if (loadedClassNames.contains(owner.name()) || !globMatches(ownerGlob, owner.name())) continue;
+                ClassMetadata metadata = owner.metadata(archives);
+                List<Member> members = kind == MemberKind.FIELD ? metadata.fields() : metadata.methods();
+                for (Member member : members) {
+                    if (!globMatches(memberGlob, member.name())) continue;
+                    result.add(new MemberMatch(owner, member));
+                    if (result.size() >= limit) return Collections.unmodifiableList(result);
+                }
             }
         }
         return Collections.unmodifiableList(result);
@@ -246,6 +248,27 @@ public final class JvmClassPathCatalog {
         public List<ClassEntry> classes() { return classes; }
     }
 
+    /** Discovery preserves archive order. Keep one open JAR per search, including on early return. */
+    private static final class ArchiveReader implements java.io.Closeable {
+        private Path path;
+        private JarFile jar;
+
+        JarFile open(Path source) throws IOException {
+            if (!source.equals(path)) {
+                close();
+                jar = new JarFile(source.toFile());
+                path = source;
+            }
+            return jar;
+        }
+
+        @Override public void close() throws IOException {
+            if (jar != null) jar.close();
+            jar = null;
+            path = null;
+        }
+    }
+
     public static final class ClassEntry {
         private final String name;
         private final String origin;
@@ -264,24 +287,31 @@ public final class JvmClassPathCatalog {
         public String origin() { return origin; }
 
         public byte[] bytes() throws IOException {
+            try (ArchiveReader reader = new ArchiveReader()) { return bytes(reader); }
+        }
+
+        private byte[] bytes(ArchiveReader reader) throws IOException {
             if (jarResource == null) return Files.readAllBytes(source);
-            try (JarFile jar = new JarFile(source.toFile())) {
-                JarEntry entry = jar.getJarEntry(jarResource);
-                if (entry == null) throw new IOException("Missing JAR entry: " + jarResource);
-                try (java.io.InputStream input = jar.getInputStream(entry)) {
-                    java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    for (int count; (count = input.read(buffer)) >= 0;) output.write(buffer, 0, count);
-                    return output.toByteArray();
-                }
+            JarFile jar = reader.open(source);
+            JarEntry entry = jar.getJarEntry(jarResource);
+            if (entry == null) throw new IOException("Missing JAR entry: " + jarResource);
+            try (java.io.InputStream input = jar.getInputStream(entry)) {
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                for (int count; (count = input.read(buffer)) >= 0;) output.write(buffer, 0, count);
+                return output.toByteArray();
             }
         }
 
         public ClassMetadata metadata() throws IOException {
+            try (ArchiveReader reader = new ArchiveReader()) { return metadata(reader); }
+        }
+
+        private ClassMetadata metadata(ArchiveReader reader) throws IOException {
             ClassMetadata current = metadata;
             if (current != null) return current;
             synchronized (this) {
-                if (metadata == null) metadata = parseMetadata(bytes());
+                if (metadata == null) metadata = parseMetadata(bytes(reader));
                 return metadata;
             }
         }

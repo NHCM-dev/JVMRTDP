@@ -260,6 +260,25 @@ public class TargetObjectService implements AutoCloseable {
                 Boolean.toString(type.isArray()));
     }
 
+    // Package navigation only needs names. Never hold Class or ClassLoader references.
+    private String[] packageNames;
+    private long loadedAt, unloadedAt, refreshedAt;
+
+    private synchronized String[] packageClassNames() {
+        java.lang.management.ClassLoadingMXBean bean = ManagementFactory.getClassLoadingMXBean();
+        long loaded = bean.getTotalLoadedClassCount();
+        long unloaded = bean.getUnloadedClassCount();
+        long now = System.nanoTime();
+        if (packageNames == null || loaded != loadedAt || unloaded != unloadedAt
+                || now - refreshedAt >= 1_000_000_000L) {
+            packageNames = NativeAgent.listLoadedClassNames();
+            loadedAt = loaded;
+            unloadedAt = unloaded;
+            refreshedAt = now;
+        }
+        return packageNames;
+    }
+
     /** Lists the classes and immediate child packages currently loaded below a package. */
     public List<String> packageContents(String packageName) {
         String normalized = packageName == null ? "" : packageName.trim().replace('/', '.');
@@ -267,7 +286,7 @@ public class TargetObjectService implements AutoCloseable {
         String prefix = normalized.isEmpty() ? "" : normalized + ".";
         Set<String> packages = new TreeSet<String>();
         Set<String> classes = new TreeSet<String>();
-        for (String className : NativeAgent.listLoadedClassNames()) {
+        for (String className : packageClassNames()) {
             if (className == null) continue;
             if (className.startsWith("[") || !className.startsWith(prefix)) continue;
             String remainder = className.substring(prefix.length());

@@ -146,6 +146,23 @@ public class RemoteObject extends RemoteHandle implements AutoCloseable {
         return new RemoteMap(this);
     }
 
+    /** Release a snapshot's handles with bounded round trips. All handles must share one session. */
+    public static void closeAll(Iterable<RemoteObject> objects) {
+        List<RemoteObject> batch = new java.util.ArrayList<>();
+        for (RemoteObject object : objects) {
+            if (object == null || object.isReleased()) continue;
+            batch.add(object);
+            if (batch.size() == 256) releaseBatch(batch);
+        }
+        if (!batch.isEmpty()) releaseBatch(batch);
+    }
+
+    private static void releaseBatch(List<RemoteObject> batch) {
+        batch.get(0).jni.releaseAll(batch.toArray(new RemoteObject[0]));
+        for (RemoteObject object : batch) object.released.set(true);
+        batch.clear();
+    }
+
     @Override
     public void close() {
         if (released.compareAndSet(false, true)) {

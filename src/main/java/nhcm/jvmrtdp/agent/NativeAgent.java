@@ -191,6 +191,11 @@ public class NativeAgent {
         return NativeJvmtiBridge.debuggerSnapshot();
     }
 
+    public static long[] pausedSequences() {
+        requireAvailable();
+        return NativeJvmtiBridge.pausedSequences();
+    }
+
     public static Object[][] debuggerSnapshots() {
         requireAvailable();
         return NativeJvmtiBridge.debuggerSnapshots();

@@ -56,6 +56,8 @@ public final class NativeJvmtiBridge {
 
     public static native Object[][] debuggerSnapshots();
 
+    public static native long[] pausedSequences();
+
     /** action: 0=continue, 1=step into one bytecode, 2=step out to the caller. */
     public static native void debuggerResume(int action);
 

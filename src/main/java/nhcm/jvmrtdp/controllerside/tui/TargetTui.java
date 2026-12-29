@@ -195,8 +195,9 @@ public final class TargetTui implements AutoCloseable {
     public TuiResult run(TerminalScreen activeScreen) throws IOException {
         if (closed) throw new IllegalStateException("TUI is closed");
         screen = activeScreen;
-        synchronizeSessionState();
+        tasks.setWakeup(screen::wakeup);
         try {
+            synchronizeSessionState();
             while (session.server().isOpen() && !Thread.currentThread().isInterrupted()) {
                 tasks.poll();
                 // A refresh request can be temporarily rejected when a background poll and
@@ -206,7 +207,7 @@ public final class TargetTui implements AutoCloseable {
                 maybeSynchronizeBytecode();
                 maybeAutoRefreshDebugger();
                 render();
-                int key = screen.readKey(90L);
+                int key = screen.readKey(tasks.userOperationBusy() ? 160L : 200L);
                 if (key == TuiKey.NONE) continue;
                 if (key == TuiKey.EOF) {
                     releasePausedDebugger();
@@ -221,6 +222,7 @@ public final class TargetTui implements AutoCloseable {
             }
             return TuiResult.BACK;
         } finally {
+            tasks.setWakeup(null);
             screen = null;
         }
     }
@@ -2358,21 +2360,20 @@ public final class TargetTui implements AutoCloseable {
         // A fast sequence-only probe detects a new stop without repeatedly re-reading
         // stack/locals or disturbing the current tab/cursor. The full stop transaction
         // is requested only when the sequence changes.
-        tasks.submit("", new Callable<List<JvmDebuggerState>>() {
-            @Override public List<JvmDebuggerState> call() {
-                return new ArrayList<JvmDebuggerState>(session.jvmti().debuggerStates());
+        tasks.submit("", () -> session.jvmti().pausedSequences(), sequences -> {
+            boolean selected = false;
+            for (long sequence : sequences) {
+                if (sequence > lastObservedStopSequence) {
+                    requestDetectedStop(lastObservedStopSequence);
+                    return;
+                }
+                if (sequence == activeDebuggerSequence) selected = true;
             }
-        }, new Consumer<List<JvmDebuggerState>>() {
-            @Override public void accept(List<JvmDebuggerState> states) {
-                long newest = newestPausedSequence(states);
-                boolean selectedStopDisappeared = debuggerState != null && debuggerState.paused()
-                        && !containsPausedSequence(states, activeDebuggerSequence);
-                for (JvmDebuggerState state : states) state.close();
-                if (newest > lastObservedStopSequence) requestDetectedStop(lastObservedStopSequence);
-                else if (selectedStopDisappeared && debuggerPage) requestDebuggerRefresh();
-            }
-        }, new Consumer<Throwable>() {
-            @Override public void accept(Throwable failure) { }
+            if (debuggerPage && debuggerState != null && debuggerState.paused()
+                    && (!selected || sequences.length != pausedDebuggerCount())) requestDebuggerRefresh();
+        }, failure -> {
+            // Avoid flooding the channel if the target is closing or the bridge is unavailable.
+            lastDebuggerPollAt = System.currentTimeMillis() + 1500L;
         });
     }
 
@@ -2425,7 +2426,7 @@ public final class TargetTui implements AutoCloseable {
                 try { session.jvmti().continueExecution(selected.object()); }
                 catch (RuntimeException ignored) { }
             }
-            for (RemoteJvmtiThread thread : threads) thread.close();
+            releaseSnapshot(Collections.emptyList(), Collections.emptyList(), threads);
         }
     }
 
@@ -2500,13 +2501,6 @@ public final class TargetTui implements AutoCloseable {
         status = liveFollowEnabled
                 ? "Live follow enabled; RUNNING threads are sampled without leaving them paused"
                 : "Live follow disabled; Debug keeps the last captured view";
-    }
-
-    private static boolean containsPausedSequence(List<JvmDebuggerState> states, long sequence) {
-        for (JvmDebuggerState state : states) {
-            if (state.paused() && state.sequence() == sequence) return true;
-        }
-        return false;
     }
 
     private void requestDetectedStop(final long previouslyObserved) {
@@ -2805,19 +2799,24 @@ public final class TargetTui implements AutoCloseable {
         submit("Single-stepping one JVM bytecode...", new Callable<DebuggerSnapshot>() {
             @Override public DebuggerSnapshot call() throws Exception {
                 session.jvmti().stepInstruction(thread);
-                DebuggerSnapshot latest = null;
-                for (int attempt = 0; attempt < 100; attempt++) {
-                    Thread.sleep(20L);
-                    if (latest != null) latest.close();
-                    latest = debuggerSnapshot(sequence);
-                    JvmDebuggerState selected = latest.selectedState();
-                    if (selected != null && selected.paused() && selected.sequence() > sequence) return latest;
-                }
-                return latest;
+                return waitForStep(sequence, 2000L);
             }
         }, new Consumer<DebuggerSnapshot>() {
             @Override public void accept(DebuggerSnapshot value) { applyDebuggerSnapshot(value, true); }
         });
+    }
+
+    private DebuggerSnapshot waitForStep(long previous, long timeoutMillis) throws InterruptedException {
+        long deadline = System.nanoTime() + timeoutMillis * 1_000_000L;
+        long delay = 2L;
+        while (System.nanoTime() < deadline) {
+            for (long sequence : session.jvmti().pausedSequences()) {
+                if (sequence > previous) return debuggerSnapshot(previous);
+            }
+            Thread.sleep(delay);
+            delay = Math.min(40L, delay * 2);
+        }
+        return debuggerSnapshot(previous);
     }
 
     private void stepOut() {
@@ -2833,15 +2832,7 @@ public final class TargetTui implements AutoCloseable {
         submit("Running until the current Java frame returns...", new Callable<DebuggerSnapshot>() {
             @Override public DebuggerSnapshot call() throws Exception {
                 session.jvmti().stepOut(thread);
-                DebuggerSnapshot latest = null;
-                for (int attempt = 0; attempt < 250; attempt++) {
-                    Thread.sleep(20L);
-                    if (latest != null) latest.close();
-                    latest = debuggerSnapshot(sequence);
-                    JvmDebuggerState selected = latest.selectedState();
-                    if (selected != null && selected.paused() && selected.sequence() > sequence) return latest;
-                }
-                return latest;
+                return waitForStep(sequence, 5000L);
             }
         }, new Consumer<DebuggerSnapshot>() {
             @Override public void accept(DebuggerSnapshot value) { applyDebuggerSnapshot(value, true); }
@@ -3262,10 +3253,20 @@ public final class TargetTui implements AutoCloseable {
                 bytecodeClass, bytecodeMethod, bytecodeDescriptor);
     }
 
+    private static void releaseSnapshot(List<JvmDebuggerState> states, List<JvmDebuggerLocal> locals,
+                                        List<RemoteJvmtiThread> threads) {
+        List<RemoteObject> handles = new ArrayList<>();
+        for (JvmDebuggerState state : states) {
+            handles.add(state.thread());
+            handles.add(state.returnValue());
+        }
+        for (JvmDebuggerLocal local : locals) handles.add(local.value());
+        for (RemoteJvmtiThread thread : threads) handles.add(thread.object());
+        RemoteObject.closeAll(handles);
+    }
+
     private void closeDebuggerStates() {
-        for (JvmDebuggerState state : debuggerStates) state.close();
-        for (JvmDebuggerLocal local : debuggerLocals) local.close();
-        for (RemoteJvmtiThread thread : debuggerThreads) thread.close();
+        releaseSnapshot(debuggerStates, debuggerLocals, debuggerThreads);
         debuggerStates.clear();
         debuggerFrames.clear();
         debuggerLocals.clear();
@@ -5633,9 +5634,7 @@ public final class TargetTui implements AutoCloseable {
         }
         private long newestSequence() { return newestPausedSequence(states); }
         @Override public void close() {
-            for (JvmDebuggerState state : states) state.close();
-            for (RemoteJvmtiThread thread : threads) thread.close();
-            for (JvmDebuggerLocal local : locals) local.close();
+            releaseSnapshot(states, locals, threads);
         }
     }
 

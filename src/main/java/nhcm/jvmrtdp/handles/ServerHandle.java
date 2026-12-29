@@ -86,6 +86,7 @@ public class ServerHandle implements AutoCloseable {
             SocketChannel candidate = null;
             try {
                 candidate = SocketChannel.open();
+                candidate.socket().setTcpNoDelay(true);
                 candidate.connect(AgentOptions.loopback(options.port()));
                 return new ServerHandle(process, options, candidate);
             } catch (IOException exception) {

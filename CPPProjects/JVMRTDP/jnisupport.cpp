@@ -3740,6 +3740,22 @@ jobjectArray JNICALL NativeDebuggerSnapshot(JNIEnv* env, jclass) {
     return NewDebuggerSnapshot(env, stop);
 }
 
+// Polling only needs active stop IDs. Release the lock before any JNI allocation.
+jlongArray JNICALL NativePausedSequences(JNIEnv* env, jclass) {
+    std::vector<jlong> ids;
+    {
+        std::lock_guard<std::mutex> guard(gDebuggerMutex);
+        ids.reserve(gDebuggerStops.size());
+        for (const auto& stop : gDebuggerStops) {
+            if (stop->paused) ids.push_back(stop->sequence);
+        }
+    }
+    const auto count = static_cast<jsize>(ids.size());
+    jlongArray result = env->NewLongArray(count);
+    if (result != nullptr && count > 0) env->SetLongArrayRegion(result, 0, count, ids.data());
+    return result;
+}
+
 jobjectArray JNICALL NativeDebuggerSnapshots(JNIEnv* env, jclass) {
     jclass rowClass = env->FindClass("[Ljava/lang/Object;");
     if (rowClass == nullptr) return nullptr;
@@ -5367,6 +5383,8 @@ JNINativeMethod kJvmtiMethods[] = {
      reinterpret_cast<void*>(&NativeDebuggerConfigure)},
     {const_cast<char*>("debuggerSnapshot"), const_cast<char*>("()[Ljava/lang/Object;"),
      reinterpret_cast<void*>(&NativeDebuggerSnapshot)},
+    {const_cast<char*>("pausedSequences"), const_cast<char*>("()[J"),
+     reinterpret_cast<void*>(&NativePausedSequences)},
     {const_cast<char*>("debuggerSnapshots"), const_cast<char*>("()[[Ljava/lang/Object;"),
      reinterpret_cast<void*>(&NativeDebuggerSnapshots)},
     {const_cast<char*>("debuggerResume"), const_cast<char*>("(I)V"),

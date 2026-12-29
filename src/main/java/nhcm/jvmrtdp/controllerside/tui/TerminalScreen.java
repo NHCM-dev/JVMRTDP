@@ -95,6 +95,10 @@ public final class TerminalScreen implements AutoCloseable {
         return value > 0 ? value : 24;
     }
 
+    void wakeup() {
+        if (!closed) inputEvents.offer(InputEvent.key(TuiKey.NONE));
+    }
+
     int readKey() throws IOException {
         return readKey(0L);
     }

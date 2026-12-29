@@ -11,7 +11,6 @@ import java.io.PrintStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -57,6 +56,7 @@ public final class ControllerTui {
     private Selection selectProcess(TerminalScreen screen) throws IOException {
         SelectorState state = new SelectorState();
         try (TuiTaskRunner tasks = new TuiTaskRunner("jvmrtdp-process-worker")) {
+            tasks.setWakeup(screen::wakeup);
             requestProcessRefresh(tasks, state);
             while (true) {
                 tasks.poll();
@@ -93,7 +93,7 @@ public final class ControllerTui {
                 for (int row = 0; row < body; row++) {
                     int index = state.scroll + row;
                     String text = row == 0 && state.processes.isEmpty() && !tasks.busy()
-                            ? (state.all.isEmpty() ? " No JVMs found. R refresh" : " No matches. Esc clear filter") : "";
+                            ? (state.all.isEmpty() ? " No local JVMs listed. R refresh or F2 then attach <pid>" : " No matches. Esc clear filter") : "";
                     if (index < state.processes.size()) {
                         JVMProcess process = state.processes.get(index);
                         text = width < 52 ? String.format(" %8d  %s", process.pid(), process.displayName())
@@ -114,7 +114,7 @@ public final class ControllerTui {
                     lines.add(TerminalScreen.CYAN + TerminalScreen.pad(help, width) + TerminalScreen.RESET);
                 }
                 screen.draw(lines);
-                int key = screen.readKey(90L);
+                int key = screen.readKey(tasks.busy() ? 160L : 600L);
                 if (key == TuiKey.NONE) continue;
                 if (key == TuiKey.EOF) return Selection.exit();
                 if (state.editing) {
@@ -144,7 +144,7 @@ public final class ControllerTui {
                     JVMProcess process = state.processes.get(state.selected);
                     status = "Attaching to PID " + process.pid() + " ...";
                     tasks.submit("Attaching to PID " + process.pid() + " ...",
-                            () -> controller.inject(process.pid()),
+                            process::inject,
                             handle -> state.attached = handle,
                             failure -> status = "Attach failed: " + rootMessage(failure));
                 } else if ((key == 'r' || key == 'R' || key == TuiKey.F5) && !tasks.busy()) {
@@ -160,19 +160,13 @@ public final class ControllerTui {
 
     private void requestProcessRefresh(TuiTaskRunner tasks, SelectorState state) {
         status = "Scanning JVM processes ...";
-        tasks.submit("Scanning JVM processes ...", this::loadProcesses,
+        tasks.submit("Scanning JVM processes ...", controller::getProcesses,
                 processes -> {
                     state.all = processes;
                     state.filter();
-                    status = "Ready";
+                    status = processes.isEmpty() ? "Check JDK, user and OS (Windows and WSL are separate)" : "Ready";
                 },
                 failure -> status = "Process scan failed: " + rootMessage(failure));
-    }
-
-    private List<JVMProcess> loadProcesses() {
-        List<JVMProcess> result = new ArrayList<JVMProcess>(controller.getProcesses());
-        Collections.sort(result, Comparator.comparingLong(JVMProcess::pid));
-        return result;
     }
 
     private static String duration(Duration value) {

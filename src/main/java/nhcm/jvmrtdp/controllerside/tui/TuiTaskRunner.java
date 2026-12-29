@@ -6,6 +6,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Consumer;
 
@@ -13,6 +14,9 @@ import java.util.function.Consumer;
 final class TuiTaskRunner implements AutoCloseable {
     private final ExecutorService executor;
     private Future<Object> future;
+    private volatile Runnable wakeup;
+
+    void setWakeup(Runnable wakeup) { this.wakeup = wakeup; }
     private Consumer<Object> success;
     private Consumer<Throwable> failure;
     private String label = "";
@@ -70,9 +74,14 @@ final class TuiTaskRunner implements AutoCloseable {
         Consumer<Object> converted = (Consumer<Object>) (Consumer<?>) Objects.requireNonNull(onSuccess, "onSuccess");
         success = converted;
         failure = Objects.requireNonNull(onFailure, "onFailure");
-        future = executor.submit(new Callable<Object>() {
-            @Override public Object call() throws Exception { return operation.call(); }
-        });
+        FutureTask<Object> task = new FutureTask<Object>(operation::call) {
+            @Override protected void done() {
+                Runnable listener = wakeup;
+                if (listener != null) listener.run();
+            }
+        };
+        future = task;
+        executor.execute(task);
     }
 
     boolean busy() { return future != null; }
@@ -138,6 +147,7 @@ final class TuiTaskRunner implements AutoCloseable {
     }
 
     @Override public void close() {
+        wakeup = null;
         if (future != null) future.cancel(true);
         pendingOperation = null;
         pendingSuccess = null;
