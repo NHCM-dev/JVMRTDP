@@ -58,7 +58,7 @@ Object handles generally retain strong references in the target JVM. Use `releas
 | Get | `get <dest> <receiver> <field>` |
 | Set | `set <receiver> <field> <value-ref>` |
 | Print | `print <token...>` |
-| Export | `export <class|value> <ref> <file>` |
+| Export | `export <class\|value> <ref> <file>` |
 | Export context | `export context <file>` |
 | Conditional | `if <ref> goto <label>` |
 | Null check | `ifnull <ref> goto <label>` |
