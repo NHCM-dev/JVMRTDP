@@ -79,7 +79,11 @@ final class LocalLaunchers {
                             return;
                         }
                         Object details = info.invoke(process);
-                        if (!owner.equals(user.invoke(details))) return;
+                        Optional<?> processOwner = (Optional<?>) user.invoke(details);
+                        if (!owner.equals(processOwner)) {
+                            if (windows && processOwner.isPresent()) next.add(process);
+                            return;
+                        }
                         String path = (String) ((Optional<?>) command.invoke(details)).orElse(null);
                         if (path == null) return;
                         String name = new File(path).getName();

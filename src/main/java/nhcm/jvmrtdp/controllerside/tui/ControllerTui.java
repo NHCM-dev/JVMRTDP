@@ -69,7 +69,7 @@ public final class ControllerTui {
                 boolean helpVisible = height >= 7;
                 int headerRows = 1 + (columnsVisible ? 1 : 0);
                 String activity = tasks.activity();
-                String message = state.editing ? "/ " + state.query + "_" : activity.isEmpty() ? status : activity;
+                String message = state.pidInput != null ? "PID " + state.pidInput + "_" : state.editing ? "/ " + state.query + "_" : activity.isEmpty() ? status : activity;
                 int helpRows = helpVisible ? 1 : 0;
                 int maximumStatusRows = height >= 10 ? 2 : 1;
                 List<String> statusRows = statusVisible
@@ -93,7 +93,8 @@ public final class ControllerTui {
                 for (int row = 0; row < body; row++) {
                     int index = state.scroll + row;
                     String text = row == 0 && state.processes.isEmpty() && !tasks.busy()
-                            ? (state.all.isEmpty() ? " No local JVMs listed. R refresh or F2 then attach <pid>" : " No matches. Esc clear filter") : "";
+                            ? (state.scanError != null ? " " + state.scanError : state.all.isEmpty()
+                                    ? " No local JVMs listed. R refresh or P enter PID" : " No matches. Esc clear filter") : "";
                     if (index < state.processes.size()) {
                         JVMProcess process = state.processes.get(index);
                         text = width < 52 ? String.format(" %8d  %s", process.pid(), process.displayName())
@@ -109,14 +110,34 @@ public final class ControllerTui {
                             + TerminalScreen.pad(statusRow, width) + TerminalScreen.RESET);
                 }
                 if (helpVisible) {
-                    String help = state.editing ? "Enter apply  Esc cancel  Ctrl+U clear"
-                            : "Enter attach  / filter  R refresh  F2 CLI  Q quit  ! status";
+                    String help = state.pidInput != null ? "Enter attach  Esc cancel  Ctrl+U clear" : state.editing ? "Enter apply  Esc cancel  Ctrl+U clear"
+                            : "Enter attach  P PID  / filter  R refresh  F2 CLI  Q quit  ! status";
                     lines.add(TerminalScreen.CYAN + TerminalScreen.pad(help, width) + TerminalScreen.RESET);
                 }
                 screen.draw(lines);
                 int key = screen.readKey(tasks.busy() ? 160L : 600L);
                 if (key == TuiKey.NONE) continue;
                 if (key == TuiKey.EOF) return Selection.exit();
+                if (state.pidInput != null) {
+                    if (key == TuiKey.ESCAPE) state.pidInput = null;
+                    else if (key == TuiKey.ENTER) {
+                        String input = state.pidInput.toString();
+                        state.pidInput = null;
+                        try {
+                            long pid = Long.parseLong(input);
+                            if (pid <= 0) throw new NumberFormatException();
+                            attach(tasks, state, controller.injector().attachTarget(pid));
+                        } catch (NumberFormatException invalid) {
+                            status = "Enter a positive PID";
+                        } catch (RuntimeException invalid) {
+                            status = invalid.getMessage();
+                        }
+                    } else if ((key >= '0' && key <= '9' && state.pidInput.length() < 19)
+                            || key == TuiKey.BACKSPACE || key == TuiKey.DELETE || key == TuiKey.CTRL_U) {
+                        TuiKey.edit(state.pidInput, key);
+                    }
+                    continue;
+                }
                 if (state.editing) {
                     if (key == TuiKey.ESCAPE) {
                         state.query.setLength(0);
@@ -141,12 +162,9 @@ public final class ControllerTui {
                 else if (key == TuiKey.UP) state.selected--;
                 else if (key == TuiKey.DOWN) state.selected++;
                 else if (key == TuiKey.ENTER && !state.processes.isEmpty() && !tasks.busy()) {
-                    JVMProcess process = state.processes.get(state.selected);
-                    status = "Attaching to PID " + process.pid() + " ...";
-                    tasks.submit("Attaching to PID " + process.pid() + " ...",
-                            process::inject,
-                            handle -> state.attached = handle,
-                            failure -> status = "Attach failed: " + rootMessage(failure));
+                    attach(tasks, state, state.processes.get(state.selected));
+                } else if ((key == 'p' || key == 'P') && !tasks.busy()) {
+                    state.pidInput = new StringBuilder();
                 } else if ((key == 'r' || key == 'R' || key == TuiKey.F5) && !tasks.busy()) {
                     requestProcessRefresh(tasks, state);
                 } else if ((key == 'c' || key == 'C' || key == TuiKey.F2) && !tasks.busy()) {
@@ -158,15 +176,25 @@ public final class ControllerTui {
         }
     }
 
+    private void attach(TuiTaskRunner tasks, SelectorState state, JVMProcess process) {
+        status = "Attaching to PID " + process.pid() + " ...";
+        tasks.submit(status, process::inject, handle -> state.attached = handle,
+                failure -> status = "Attach failed: " + failure.getMessage());
+    }
+
     private void requestProcessRefresh(TuiTaskRunner tasks, SelectorState state) {
         status = "Scanning JVM processes ...";
         tasks.submit("Scanning JVM processes ...", controller::getProcesses,
                 processes -> {
+                    state.scanError = null;
                     state.all = processes;
                     state.filter();
                     status = processes.isEmpty() ? "Check JDK, user and OS (Windows and WSL are separate)" : "Ready";
                 },
-                failure -> status = "Process scan failed: " + rootMessage(failure));
+                failure -> {
+                    state.scanError = "Process scan failed: " + failure.getMessage();
+                    status = state.scanError;
+                });
     }
 
     private static String duration(Duration value) {
@@ -200,6 +228,8 @@ public final class ControllerTui {
         private final List<JVMProcess> processes = new ArrayList<>();
         private final StringBuilder query = new StringBuilder();
         private String previous = "";
+        private StringBuilder pidInput;
+        private String scanError;
         private boolean editing;
         private int statusPage;
 
