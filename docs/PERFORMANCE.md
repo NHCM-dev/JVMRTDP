@@ -9,7 +9,7 @@ Build the JAR first. Use the same full JDK 21 for `javac` and `java`. The [probe
 Run the following commands in Windows PowerShell. The third probe invocation uses a preloaded native library and exercises the debugger against the probe's own worker thread.
 
 ```powershell
-$jar = "build/libs/JVMRTDP-3.0.0.jar"
+$jar = "build/libs/JVMRTDP-3.1.0.jar"
 javac -cp $jar -d build/bench tests/PerformanceProbe.java
 java -cp "build/bench;$jar" PerformanceProbe
 java -cp "build/bench;$jar" PerformanceProbe no-perf
@@ -19,7 +19,7 @@ java -cp "build/bench;$jar" PerformanceProbe debug build/native-install/natives/
 For Linux, change the classpath separator. Use `build/cross/natives` for the Zig output or `build/native-install/natives` for the native host build.
 
 ```sh
-jar=build/libs/JVMRTDP-3.0.0.jar
+jar=build/libs/JVMRTDP-3.1.0.jar
 javac -cp "$jar" -d build/bench tests/PerformanceProbe.java
 java -cp "build/bench:$jar" PerformanceProbe
 java -cp "build/bench:$jar" PerformanceProbe no-perf

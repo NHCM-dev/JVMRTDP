@@ -3,6 +3,7 @@ package nhcm.jvmrtdp.controllerside.tui;
 final class TuiKey {
     static final int EOF = -1;
     static final int NONE = -2;
+    static final int MOUSE = -3;
     static final int UP = 0x110001;
     static final int DOWN = 0x110002;
     static final int LEFT = 0x110003;

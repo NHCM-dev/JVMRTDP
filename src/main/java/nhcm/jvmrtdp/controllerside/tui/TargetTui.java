@@ -73,6 +73,9 @@ public final class TargetTui implements AutoCloseable {
     private final TuiTaskRunner tasks = new TuiTaskRunner("JVMRTDP-TUI-worker");
     private final int[] selections = new int[Tab.values().length];
     private final int[] scrolls = new int[Tab.values().length];
+    private final int[] detailScroll = new int[Tab.values().length];
+    private final int[] detailHorizontal = new int[Tab.values().length];
+    private LineBuffer activeEditor;
     private final int[] horizontalOffsets = new int[Tab.values().length];
     private final List<TuiBrowserEntry> browserEntries = new ArrayList<TuiBrowserEntry>();
     private final List<TuiBrowserEntry> visibleBrowserEntries = new ArrayList<TuiBrowserEntry>();
@@ -3954,6 +3957,7 @@ public final class TargetTui implements AutoCloseable {
 
     private void resetHorizontal() {
         horizontalOffsets[tab.ordinal()] = 0;
+        detailHorizontal[tab.ordinal()] = 0;
         status = "Horizontal viewport reset";
     }
 
@@ -4395,9 +4399,10 @@ public final class TargetTui implements AutoCloseable {
         final String previousStatus = status;
         LineBuffer value = new LineBuffer(initial == null ? "" : initial);
         editing = true;
+        activeEditor = value;
         try {
             while (true) {
-                status = prompt + "  " + value.marked();
+                status = prompt;
                 render();
                 int key = screen.readKey();
                 if (key == TuiKey.ENTER) return value.toString();
@@ -4405,12 +4410,14 @@ public final class TargetTui implements AutoCloseable {
                 value.edit(key);
             }
         } finally {
+            activeEditor = null;
             editing = false;
             status = previousStatus;
         }
     }
 
     private void move(int delta) {
+        if (delta != 0) detailScroll[tab.ordinal()] = detailHorizontal[tab.ordinal()] = 0;
         int count = itemCount(tab);
         selections[tab.ordinal()] = clamp(selections[tab.ordinal()] + delta,
                 0, Math.max(0, count - 1));
@@ -4586,15 +4593,17 @@ public final class TargetTui implements AutoCloseable {
         // reverse-video block at the right edge during frequent debugger refreshes.
         int width = Math.max(1, screen.width() - 1);
         int height = Math.max(1, screen.height());
+        MouseMap mouse = screen.mouse;
+        mouse.begin();
         if (overlay != null) {
-            screen.draw(overlay.render(width, height, displayTabName(tab)));
+            screen.draw(overlay.render(width, height, displayTabName(tab), mouse));
             return;
         }
         int fullHeight = height;
         height -= drawer.rows(fullHeight);
         List<String> output = new ArrayList<String>();
         if (height <= 0) {
-            drawer.render(output, width, fullHeight);
+            drawer.render(output, width, fullHeight, mouse);
             screen.draw(output);
             return;
         }
@@ -4603,7 +4612,8 @@ public final class TargetTui implements AutoCloseable {
         boolean tabsVisible = height >= 5;
         boolean statusVisible = height >= 3 && !drawer.open;
         boolean helpVisible = height >= 4 && !drawer.open;
-        if (tabsVisible) output.add(TuiNavigator.tabs(viewNames(), tab.ordinal(), width));
+        if (tabsVisible) output.add(TuiNavigator.tabs(viewNames(), tab.ordinal(), width,
+                drawer.running ? null : mouse, this::changeTab));
         if (height >= 11) {
             int totalItems = itemCount(tab);
             String caption = tab == Tab.DEBUG || tab == Tab.BYTECODE
@@ -4624,10 +4634,10 @@ public final class TargetTui implements AutoCloseable {
                 pagedStatus = activity;
                 statusPage = 0;
             }
-            int maximumStatusRows = editing ? Math.max(1, height - output.size() - 2) : height >= 12 ? 2 : 1;
+            int maximumStatusRows = editing ? Math.max(1, height - output.size() - 3) : height >= 12 ? 2 : 1;
             statusRows = TuiFooter.statusRows(activity, Math.max(1, width - 3), maximumStatusRows, editing ? -1 : statusPage);
         }
-        int reservedFooterRows = statusRows.size() + (helpVisible ? 1 : 0);
+        int reservedFooterRows = statusRows.size() + (helpVisible ? 1 : 0) + (editing ? 1 : 0);
         int bodyRows = Math.max(0, height - output.size() - reservedFooterRows);
         pageRows = Math.max(1, bodyRows);
         if (bodyRows > 0) {
@@ -4636,12 +4646,24 @@ public final class TargetTui implements AutoCloseable {
             else renderBrowserPane(output, width, bodyRows);
         }
         for (String statusRow : statusRows) {
+            mouse.area(output.size(), 0, width, e -> {
+                statusPage += e.wheel == 0 ? 1 : e.wheel;
+                return TuiKey.NONE;
+            });
             output.add(Studio.status(statusRow, width));
         }
-        if (helpVisible) output.add(editing
-                ? TerminalScreen.pad("Enter apply  Esc cancel  Ctrl+U clear", width)
-                : TuiNavigator.hints(width, shortcuts()));
-        if (drawer.open) drawer.render(output, width, fullHeight);
+        if (editing) {
+            mouse.begin(); // Modal input must not let clicks through to the workspace.
+            output.add(mouse.editor(output.size(), " › ", activeEditor, width));
+            if (helpVisible) {
+                MouseMap.Bar bar = mouse.bar(output.size(), width);
+                bar.add("Enter apply", TuiKey.ENTER);
+                bar.add("Esc cancel", TuiKey.ESCAPE);
+                bar.add("Ctrl+U clear", TuiKey.CTRL_U);
+                output.add(bar.toString());
+            }
+        } else if (helpVisible) output.add(TuiNavigator.hints(width, shortcuts(), mouse, output.size()));
+        if (drawer.open) drawer.render(output, width, fullHeight, mouse);
         screen.draw(output);
     }
 
@@ -4673,8 +4695,28 @@ public final class TargetTui implements AutoCloseable {
         return value == Tab.SOURCE ? "decompile" : value.name().toLowerCase(Locale.ROOT);
     }
 
+    private void itemRow(int row, int width, int index, int count, Object identity) {
+        if (drawer.running) return;
+        screen.mouse.area(row, 0, width, e -> {
+            if (e.wheel != 0) {
+                if (e.horizontal) {
+                    moveHorizontal(e.wheel * 8);
+                    return TuiKey.NONE;
+                }
+                int view = tab.ordinal();
+                scrolls[view] = clamp(scrolls[view] + 3 * e.wheel, 0, Math.max(0, count - pageRows));
+                move(3 * e.wheel);
+            } else if (index < count) {
+                move(index - selection());
+                if (!drawer.open && screen.mouse.twice(tab + ":" + index + ":" + identity)) return TuiKey.ENTER;
+            }
+            return TuiKey.NONE;
+        });
+    }
+
     private void renderBrowserPane(List<String> output, int width, int bodyRows) {
         List<String> left = leftLines();
+        int itemTotal = left.size();
         selections[tab.ordinal()] = clamp(selection(), 0, Math.max(0, left.size() - 1));
         if (left.isEmpty()) {
             String hint = tab == Tab.BROWSE ? "No matches. / filter   F find   J JDK"
@@ -4694,6 +4736,7 @@ public final class TargetTui implements AutoCloseable {
             for (int row = 0; row < bodyRows; row++) {
                 int index = scroll + row;
                 String text = index < compact.size() ? compact.get(index) : "";
+                itemRow(output.size(), width, index, itemTotal, text);
                 String cell = TerminalScreen.pad(TuiViewport.horizontal(text,
                         horizontalOffsets[tab.ordinal()], width), width);
                 if (selectable && index == selected && index < left.size()) {
@@ -4706,6 +4749,9 @@ public final class TargetTui implements AutoCloseable {
         List<String> right = rightLines();
         int leftWidth = clamp(width * 44 / 100, 28, 68);
         int rightWidth = Math.max(1, width - leftWidth - 3);
+        int view = tab.ordinal();
+        int maxDetail = Math.max(0, right.size() - bodyRows);
+        detailScroll[view] = Math.min(maxDetail, detailScroll[view]);
         int selected = selection();
         int scroll = scrolls[tab.ordinal()];
         if (selectableTab()) {
@@ -4721,10 +4767,22 @@ public final class TargetTui implements AutoCloseable {
             if (selectableTab() && leftIndex == selected) {
                 leftCell = TerminalScreen.REVERSE + leftCell + TerminalScreen.RESET;
             }
-            int rightIndex = tab == Tab.SOURCE ? scrolls[tab.ordinal()] + row : row;
+            itemRow(output.size(), leftWidth, leftIndex, itemTotal, leftText);
+            int rightIndex = detailScroll[view] + row;
             String rightText = rightIndex < right.size() ? right.get(rightIndex) : "";
+            if (!drawer.running) screen.mouse.area(output.size(), leftWidth + 3, rightWidth, e -> {
+                if (e.wheel != 0 && e.horizontal) {
+                    int end = Math.max(0, TuiViewport.maximumWidth(right) - rightWidth + 1);
+                    detailHorizontal[view] = clamp(detailHorizontal[view] + 8 * e.wheel, 0, end);
+                } else if (e.wheel != 0) {
+                    detailScroll[view] = clamp(detailScroll[view] + 3 * e.wheel, 0, maxDetail);
+                } else {
+                    detailScroll[view] = detailHorizontal[view] = 0;
+                }
+                return TuiKey.NONE;
+            });
             output.add(leftCell + Studio.RULE + TerminalScreen.pad(TuiViewport.horizontal(rightText,
-                    horizontalOffsets[tab.ordinal()], rightWidth), rightWidth));
+                    detailHorizontal[view], rightWidth), rightWidth));
         }
     }
 
@@ -4746,6 +4804,7 @@ public final class TargetTui implements AutoCloseable {
                     ? String.format("%s%" + digits + "d ", executing ? ">" : " ", index + 1) : "";
             String source = index < sourceLines.size()
                     ? TuiViewport.horizontal(sourceLines.get(index), horizontal, contentWidth) : "";
+            itemRow(output.size(), width, index, sourceLines.size(), sourceTitle);
             String number = TerminalScreen.pad(gutter, gutterWidth);
             String code = contentWidth > 0 ? " " + TerminalScreen.pad(source, contentWidth) : "";
             String line;
@@ -5221,11 +5280,14 @@ public final class TargetTui implements AutoCloseable {
                         + gutterCell + TerminalScreen.RESET;
                 if (horizontalOffsets[tab.ordinal()] == 0) centerCell = Studio.instruction(centerCell);
             }
+            itemRow(output.size(), width - (sideWidth == 0 ? 0 : sideWidth + 3), index,
+                    instructions.size(), bytecodeClass + bytecodeMethod + bytecodeDescriptor);
             String line = gutterCell;
             if (bytecode == null) centerCell = (row == 0 ? Studio.MINT + TerminalScreen.BOLD : Studio.INK)
                     + centerCell + TerminalScreen.RESET;
             if (centerWidth > 0) line += (gutterWidth > 0 ? Studio.RULE : "") + centerCell;
             if (sideWidth > 0) {
+                inspectorRow(output.size(), width - sideWidth, sideWidth, side, sideRows);
                 String sideText;
                 if (row == 0) {
                     int last = Math.min(side.size(), inspectorScroll + sideRows);
@@ -5244,11 +5306,25 @@ public final class TargetTui implements AutoCloseable {
         }
     }
 
+    private void inspectorRow(int row, int x, int width, List<String> lines, int rows) {
+        if (drawer.running) return;
+        screen.mouse.area(row, x, width, e -> {
+            if (e.wheel == 0) {
+                if (!drawer.open) return 'I';
+            } else if (e.horizontal) {
+                inspectorHorizontal = clamp(inspectorHorizontal + 8 * e.wheel, 0,
+                        Math.max(0, TuiViewport.maximumWidth(lines) - width + 6));
+            } else inspectorScroll = clamp(inspectorScroll + 3 * e.wheel, 0, Math.max(0, lines.size() - rows));
+            return TuiKey.NONE;
+        });
+    }
+
     private void renderFocusedInspector(List<String> output, int width, int bodyRows) {
         List<String> lines = debuggerSidePanel();
         int contentRows = Math.max(0, bodyRows - 1);
         inspectorScroll = clamp(inspectorScroll, 0, Math.max(0, lines.size() - contentRows));
         int last = Math.min(lines.size(), inspectorScroll + contentRows);
+        for (int row = 0; row < bodyRows; row++) inspectorRow(output.size() + row, 0, width, lines, contentRows);
         output.add(TerminalScreen.REVERSE + TerminalScreen.pad(
                 " DEBUG INFO  lines " + (lines.isEmpty() ? 0 : inspectorScroll + 1) + "-" + last
                         + "/" + lines.size() + "  I/Esc back  arrows/Pg scroll  [/]/0 horizontal",

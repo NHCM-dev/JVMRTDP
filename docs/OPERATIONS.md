@@ -9,7 +9,7 @@ The session uses TCP on `127.0.0.1` with a per-session token. Run both processes
 Use Windows `java.exe` for Windows targets and a Linux JDK for WSL targets. Start with a disposable application that you can safely restart.
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar --cli
+java -jar build/libs/JVMRTDP-3.1.0.jar --cli
 ```
 
 ```text
@@ -61,7 +61,7 @@ Compile `examples/StartupDemo.java` with `javac -g -d build/demo examples/Startu
 
 To use the short name in PowerShell, set `$env:PATH = "$(Split-Path $lib);$env:PATH"` for the current terminal. In Bash on Linux, run `export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`. Then run `java -agentlib:jvmrtdp-agent=break-clinit=StartupDemo,break-main=StartupDemo -cp build/demo StartupDemo`. Keep only the intended build on the library search path. On macOS prefer the signed library's absolute path.
 
-Connect from a second terminal with `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`, `ps` and `attach <pid>`. Check `/where` for `<clinit>`, run `/continue all`, check `/where` for `main`, then resume again. The demo prints `READY 25`. Each stop triggers once. `breakclinit` is an alias for `break-clinit`. Use fully qualified class names. A class with only compile-time constants may lack a static initializer. A missing stop can also mean a mismatched class name or missing JVMTI capability. Inspect `native` and `jvmti capabilities` in the session.
+Connect from a second terminal with `java -jar build/libs/JVMRTDP-3.1.0.jar --cli`, `ps` and `attach <pid>`. Check `/where` for `<clinit>`, run `/continue all`, check `/where` for `main`, then resume again. The demo prints `READY 25`. Each stop triggers once. `breakclinit` is an alias for `break-clinit`. Use fully qualified class names. A class with only compile-time constants may lack a static initializer. A missing stop can also mean a mismatched class name or missing JVMTI capability. Inspect `native` and `jvmti capabilities` in the session.
 
 ### Filter startup events
 

@@ -6,7 +6,7 @@ Use a terminal for line editing. In a target view Ctrl+K opens the command drawe
 
 ## Launcher
 
-Run these commands from your operating system's terminal. Put `java -jar build/libs/JVMRTDP-3.0.0.jar` before each example. Use `help mcp` or `mcp --help` for a single topic. The [tools guide](TOOLS.md) covers input schemas, model configuration and MCP clients.
+Run these commands from your operating system's terminal. Put `java -jar build/libs/JVMRTDP-3.1.0.jar` before each example. Use `help mcp` or `mcp --help` for a single topic. The [tools guide](TOOLS.md) covers input schemas, model configuration and MCP clients.
 
 | Command | When to use it | Try | What to expect |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Run these commands from your operating system's terminal. Put `java -jar build/l
 
 ## Controller
 
-Run `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`. At `jvmrtdp>` use `ps`, then replace 12345 with the PID of your own test JVM. `help name` and `name --help` open the same command card.
+Run `java -jar build/libs/JVMRTDP-3.1.0.jar --cli`. At `jvmrtdp>` use `ps`, then replace 12345 with the PID of your own test JVM. `help name` and `name --help` open the same command card.
 
 | Command | When to use it | Try | What to expect |
 | --- | --- | --- | --- |

@@ -16,7 +16,7 @@ The JDK 8 installation supplies `tools.jar` and the JNI/JVMTI headers. Building 
 | Linux x64 | GCC or Clang, Make or Ninja | `sh gradlew build` |
 | macOS | Xcode command line tools, codesign | `sh gradlew build` |
 
-Gradle invokes CMake to configure, build, and install the native library. Use `-Pcmake=/path/to/cmake` for a non-default executable. The host library goes into `build/native-install/natives/<os>-<arch>/`. The executable is `build/libs/JVMRTDP-3.0.0.jar`. The lighter `jvmrtdp-3.0.0-library.jar` relies on external dependencies. `publishAgentNative` copies host output to `natives/<os>-<arch>/`. Keep the Java code and libraries from the same revision.
+Gradle invokes CMake to configure, build, and install the native library. Use `-Pcmake=/path/to/cmake` for a non-default executable. The host library goes into `build/native-install/natives/<os>-<arch>/`. The executable is `build/libs/JVMRTDP-3.1.0.jar`. The lighter `jvmrtdp-3.1.0-library.jar` relies on external dependencies. `publishAgentNative` copies host output to `natives/<os>-<arch>/`. Keep the Java code and libraries from the same revision.
 
 To build only the native library, run the following commands from the repository root. Set `JAVA_HOME` to the JDK root for the target platform. CMake consumes the JNI/JVMTI headers; the JVM provides the function tables at runtime.
 
@@ -38,7 +38,7 @@ zig version
 ninja --version
 wsl.exe -d Ubuntu -- bash -lc 'set -eu; jdk=$(dirname $(dirname $(readlink -f $(command -v javac)))); mkdir -p build/cross-jdk/linux-x86_64; cp -R "$jdk/include" build/cross-jdk/linux-x86_64/'
 .\gradlew.bat build "-PzigLinuxJdk=build/cross-jdk/linux-x86_64"
-jar tf build/libs/JVMRTDP-3.0.0.jar | Select-String '^natives/'
+jar tf build/libs/JVMRTDP-3.1.0.jar | Select-String '^natives/'
 ```
 
 The [Zig toolchain](../cmake/zig-linux.cmake) targets x86_64 Linux with glibc 2.28. It does not target musl. `build/cmake/zig-linux` has its own compiler cache. Expected resources in the same JAR are
@@ -66,7 +66,7 @@ lib=build/native-install/natives/macos-aarch64/libjvmrtdp-agent.dylib
 codesign --verify --strict --verbose=2 "$lib"
 codesign -dv --verbose=4 "$lib"
 shasum -a 256 "$lib"
-unzip -p build/libs/JVMRTDP-3.0.0.jar natives/macos-aarch64/libjvmrtdp-agent.dylib | shasum -a 256
+unzip -p build/libs/JVMRTDP-3.1.0.jar natives/macos-aarch64/libjvmrtdp-agent.dylib | shasum -a 256
 ```
 
 The two digests must match. A standalone build accepts `-DJVMRTDP_SIGN_IDENTITY=...`. Build the default CMake target before installing so that `signAgent` runs. An ad hoc signature has no Team ID. With [Apple library validation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation), a hardened host may require Apple or matching Team ID signatures. Verify the actual JVM host policy. A valid Developer ID signature alone does not guarantee loading. For external distribution follow [Apple's notarization workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).

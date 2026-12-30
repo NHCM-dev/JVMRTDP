@@ -60,6 +60,12 @@ class Terminal:
                 raise AssertionError(f"TUI missing {token!r}" + (f" in {text.strip()[-650:]!r}" if diagnostic else ""))
             self.pending += part
 
+    def mouse(self, code, x, y):
+        self.send(f"\x1b[<{code};{x};{y}M")
+
+    def click(self, x, y):
+        self.send(f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
+
     def finish(self):
         if os.name == "nt":
             end = time.monotonic() + 10
@@ -109,34 +115,59 @@ def exercise(java, folder, target, starting_revenue):
     send = tty.send
     try:
         tty.expect("Local JVMs")
-        send("/" + pid)
+        tty.click(26, 35)  # filter button
+        send(pid)
         tty.expect("fixture.OrderService", 30)
         send("\x15fixture.OrderService")
         tty.expect("fixture.OrderService_")
         send("\x1b")
         time.sleep(.3)
-        send("p" + pid)
+        tty.click(18, 35)  # direct PID button
+        send(pid)
         tty.expect("PID " + pid + "_")
         send("\r")
         tty.expect("JVMRTDP " + pid, 35)
         tty.expect("Ctrl+P Views")
         print("PASS TUI selector, filter and direct PID attach", flush=True)
-        send("?")
+        tty.mouse(35, 4, 35)  # hovering must not activate Keys
+        tty.click(4, 35)
         tty.expect("Keys / browse", diagnostic=True)
+        tty.mouse(65, 4, 5)
+        tty.mouse(64, 4, 5)
         send("Global")
         tty.expect("Global_", diagnostic=True)
         send("?")
         tty.expect("Ctrl+P Views", diagnostic=True)
-        send("\x10threads")
+        tty.click(14, 35)  # Views
+        tty.expect("Jump to view", diagnostic=True)
+        send("threads")
         tty.expect("threads_", diagnostic=True)
-        send("\r")
+        tty.click(5, 3)
         tty.expect("shop-worker", diagnostic=True)
+        tty.mouse(65, 4, 6)
+        tty.expect("4 of ", diagnostic=True)
+        tty.mouse(69, 4, 6)  # Shift+wheel down
+        tty.expect("x=8", diagnostic=True)
+        tty.mouse(66, 4, 6)  # horizontal wheel left
+        tty.expect("Horizontal viewport reset", diagnostic=True)
+        tty.click(71, 2)  # debug tab
+        tty.expect("Waiting for a stop", diagnostic=True)
+        tty.mouse(65, 110, 8)
+        tty.expect("INFO [4-", diagnostic=True)
+        tty.click(110, 6)
+        tty.expect("DEBUG INFO", diagnostic=True)
+        tty.click(12, 6)
+        tty.expect("Waiting for a stop", diagnostic=True)
+        tty.click(119, 2)  # threads tab
+        # The inspector also lists shop-worker. Wait for the new tab before resizing.
+        tty.expect("THREADS   ", diagnostic=True)
+        print("PASS mouse controls, tabs, list wheel, Shift+wheel and independent inspector", flush=True)
         tty.resize(23, 76)
         tty.expect("| threads |", diagnostic=True)
         tty.resize(35, 132)
         tty.expect("| CTX", diagnostic=True)
         print("PASS TUI keyboard help, view search, live threads and resize", flush=True)
-        send("\x0b")
+        tty.click(32, 35)
         tty.expect("Command  /  session", diagnostic=True)
         send("exit\x03")
         send('var cart = "orders"\r')
@@ -147,7 +178,23 @@ def exercise(java, folder, target, starting_revenue):
         tty.expect("==> 6", diagnostic=True)
         send("cart.subsring(2)\x1b[D\x1b[D\x1b[D\x1b[D\x1b[D\x1b[D\x1b[Dt\r")
         tty.expect("==> ders", diagnostic=True)
-        send("\x0b")
+        send("cart.len")
+        tty.expect("cart.len_", diagnostic=True)
+        tty.click(32, 35)  # first completion
+        tty.expect("cart.length() _", diagnostic=True)
+        tty.click(4, 35)  # Run
+        tty.expect("==> 6", diagnostic=True)
+        send("/methods cart\r")
+        tty.expect("trim() ->", diagnostic=True)
+        tty.mouse(64, 21, 23)
+        tty.expect("3 lines", diagnostic=True)
+        tty.mouse(65, 21, 23)
+        send("echo " + "long-" * 32 + "end-row\r")
+        tty.expect("end-row", diagnostic=True)
+        tty.mouse(69, 21, 26)
+        tty.expect("x=8", diagnostic=True)
+        tty.mouse(68, 21, 26)
+        tty.click(128, 19)
         tty.expect("Ctrl+P Views", diagnostic=True)
         print("PASS TUI command drawer, method call and inline edit", flush=True)
         send("\x1bOQ")

@@ -12,7 +12,10 @@ final class CommandDrawer {
     private final TargetSession session;
     private final LineBuffer input = new LineBuffer("");
     private final Deque<String> transcript = new ArrayDeque<>();
-    private int scroll, recalled, page = 1;
+    // Only the original command may be recalled, never text printed by a target.
+    private final Map<String,String> commands = new IdentityHashMap<>();
+    private final Map<Integer,String> recallRows = new HashMap<>();
+    private int scroll, recalled, horizontal, page = 1;
     private final List<String> wrapped = new ArrayList<>();
     private int wrappedWidth = -1;
     private String draft = "", hint = "";
@@ -49,7 +52,7 @@ final class CommandDrawer {
             String line = input.toString();
             String command = line.trim();
             input.set("");
-            recalled = scroll = 0;
+            recalled = scroll = horizontal = 0;
             if (command.isEmpty()) return null;
             if (Arrays.asList("clear", "/clear", "cls").contains(command)) clear();
             else if (command.equals("history clear")) {
@@ -58,7 +61,9 @@ final class CommandDrawer {
             } else if (command.equals("history") || command.equals("/history")) cli.history(session).forEach(this::append);
             else {
                 cli.remember(session, line);
-                append("› " + command);
+                String prompt = "› " + command;
+                if (!line.startsWith(" ")) commands.put(prompt, line);
+                append(prompt);
                 return line;
             }
         } else {
@@ -95,12 +100,15 @@ final class CommandDrawer {
 
     private void clear() {
         transcript.clear();
+        commands.clear();
+        recallRows.clear();
         scroll = 0;
         wrappedWidth = -1;
+        horizontal = 0;
     }
 
     private void append(String text) {
-        if (transcript.size() == 160) transcript.removeFirst();
+        if (transcript.size() == 160) commands.remove(transcript.removeFirst());
         transcript.addLast(text);
         wrappedWidth = -1;
     }
@@ -109,40 +117,79 @@ final class CommandDrawer {
         return open ? Math.min(height, Math.max(6, height / 2)) : 0;
     }
 
-    void render(List<String> output, int width, int height) {
+    void render(List<String> output, int width, int height, MouseMap mouse) {
         int rows = rows(height);
         page = Math.max(0, rows - 3);
         int limit = Math.max(1, width - 4);
-        if (limit != wrappedWidth) {
-            wrappedWidth = limit;
+        int wrapAt = horizontal > 0 ? Integer.MAX_VALUE : limit;
+        if (wrapAt != wrappedWidth) {
+            wrappedWidth = wrapAt;
             wrapped.clear();
+            recallRows.clear();
             if (transcript.isEmpty()) {
                 wrapped.add("Try   var label = \"orders\"");
                 wrapped.add("      label.length()    /methods label    /where");
             } else {
-                for (String line : transcript) wrapped.addAll(TuiFooter.wrapText(line, limit));
+                for (String line : transcript) {
+                    int start = wrapped.size();
+                    wrapped.addAll(TuiFooter.wrapText(line, wrapAt));
+                    String original = commands.get(line);
+                    if (original != null) {
+                        for (int j = start; j < wrapped.size(); j++) recallRows.put(j, original);
+                    }
+                }
             }
         }
         scroll = Math.min(scroll, Math.max(0, wrapped.size() - page));
         String position = scroll > 0 ? "  ↑ " + scroll + " lines" : "";
-        if (rows >= 3) output.add(Studio.section(running ? "Command  •  running" : "Command  /  session" + position, width));
+        if (rows >= 3) {
+            String heading = (running ? "Command  •  running" : "Command  /  session") + position
+                    + (horizontal > 0 ? "  x=" + horizontal : "");
+            int close = width >= 36 ? 9 : 0;
+            if (close > 0) mouse.area(output.size(), width - close, close, e -> e.wheel == 0 ? TuiKey.CTRL_K : TuiKey.NONE);
+            output.add(Studio.section(heading, width - close)
+                    + (close > 0 ? Studio.PANEL + Studio.MINT + " × Close " + RESET : ""));
+        }
         for (int i = 0; i < page; i++) {
             int index = wrapped.size() - scroll - page + i;
             String text = index < 0 ? "" : wrapped.get(index);
-            String color = text.startsWith("›") ? Studio.IRIS : text.startsWith("Error") ? RED : Studio.INK;
-            output.add(color + pad("  " + text, width) + RESET);
+            String command = recallRows.get(index);
+            String color = command != null ? Studio.IRIS : text.startsWith("Error") ? RED : Studio.INK;
+            mouse.area(output.size(), 0, width, e -> {
+                if (e.wheel == 0) {
+                    if (command != null) {
+                        input.set(command);
+                        recalled = 0;
+                    }
+                } else if (e.horizontal) {
+                    int end = Math.max(0, TuiViewport.maximumWidth(transcript) - limit + 1);
+                    horizontal = Math.min(end, Math.max(0, horizontal + 8 * e.wheel));
+                } else scroll = Math.max(0, scroll - 3 * e.wheel);
+                return TuiKey.NONE;
+            });
+            output.add(color + pad("  " + TuiViewport.horizontal(text, horizontal, limit), width) + RESET);
         }
-        int offset = Math.max(0, displayWidth(input.prefix()) - limit + 3);
-        output.add(Studio.PANEL + Studio.MINT + pad(" › " + TuiViewport.horizontal(input.marked(), offset, limit), width) + RESET);
+        output.add(mouse.editor(output.size(), " › ", input, width));
         if (rows >= 2) {
-            String guide = hint;
-            if (guide.isEmpty() && !input.prefix().trim().isEmpty()) {
-                List<String> choices = completions();
-                if (!choices.isEmpty()) guide = "Tab  " + String.join("   ", choices);
+            MouseMap.Bar bar = mouse.bar(output.size(), width);
+            bar.add("Enter run", TuiKey.ENTER);
+            bar.add("Tab complete", TuiKey.TAB);
+            List<String> choices = input.prefix().trim().isEmpty() ? Collections.emptyList() : completions();
+            if (!choices.isEmpty()) {
+                for (String choice : choices) {
+                    if (!bar.add(choice, e -> {
+                        if (e.wheel == 0) input.complete(choice);
+                        return TuiKey.NONE;
+                    })) break;
+                }
+            } else {
+                bar.add("↑ prev", TuiKey.UP);
+                bar.add("↓ next", TuiKey.DOWN);
+                bar.add("Esc cancel", TuiKey.ESCAPE);
+                bar.add("Ctrl+K close", TuiKey.CTRL_K);
+                bar.hint(hint.isEmpty() ? "PgUp/Dn output" : hint);
             }
-            if (guide.isEmpty()) guide = width < 83 ? "Enter run  Tab complete  ↑↓ history  Esc cancel  Ctrl+K close"
-                    : "Enter run   Tab complete   ↑↓ history   PgUp/Dn output   Esc cancel   Ctrl+K close";
-            output.add(Studio.hint(guide, width));
+            output.add(bar.toString());
         }
     }
 }

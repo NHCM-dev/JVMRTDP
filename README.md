@@ -1,6 +1,6 @@
-# JVMRTDP 3.0.0
+# JVMRTDP 3.1.0
 
-[中文](README_ZH.md) · [Documentation](docs/README.md) · [Java API](docs/JAVA-API.md) · [MCP and LLMs](docs/LLM.md)
+[中文](README_ZH.md) · [Release notes](RELEASE_NOTES.md) · [Documentation](docs/README.md) · [Java API](docs/JAVA-API.md) · [MCP and LLMs](docs/LLM.md)
 
 **A runtime inspection, debugging and diagnostics toolkit for local HotSpot JVMs.**
 
@@ -66,8 +66,8 @@ Gradle compiles the Java sources and invokes CMake to build and package the host
 
 | Output | Purpose |
 | --- | --- |
-| `build/libs/JVMRTDP-3.0.0.jar` | Standalone executable JAR |
-| `build/libs/jvmrtdp-3.0.0-library.jar` | Embeddable library (external dependencies required) |
+| `build/libs/JVMRTDP-3.1.0.jar` | Standalone executable JAR |
+| `build/libs/jvmrtdp-3.1.0-library.jar` | Embeddable library (external dependencies required) |
 | `build/native-install/natives/` | Installed host native libraries |
 
 The default build packages the host platform. To bundle additional platforms, see [portable packaging with Zig](docs/BUILD.md#portable) and [macOS builds and signing](docs/BUILD.md#macos). Keep native libraries and Java code from the same revision.
@@ -77,9 +77,9 @@ The default build packages the host platform. To bundle additional platforms, se
 Run these commands from the repository root after building:
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar --version
-java -jar build/libs/JVMRTDP-3.0.0.jar --help
-java -jar build/libs/JVMRTDP-3.0.0.jar --tui
+java -jar build/libs/JVMRTDP-3.1.0.jar --version
+java -jar build/libs/JVMRTDP-3.1.0.jar --help
+java -jar build/libs/JVMRTDP-3.1.0.jar --tui
 ```
 
 Use `--cli` instead of `--tui` for the interactive command shell. Running without arguments normally opens the TUI in an interactive terminal.
@@ -89,10 +89,10 @@ Use `--cli` instead of `--tui` for the interactive command shell. Running withou
 No running Java application, model or live session is needed. The repository includes a synthetic snapshot at [examples/diagnostics.json](examples/diagnostics.json).
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar tools --snapshot examples/diagnostics.json
-java -jar build/libs/JVMRTDP-3.0.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
-java -jar build/libs/JVMRTDP-3.0.0.jar tool threads --snapshot examples/diagnostics.json filter=worker limit=5
-java -jar build/libs/JVMRTDP-3.0.0.jar tool frames --snapshot examples/diagnostics.json stop=0
+java -jar build/libs/JVMRTDP-3.1.0.jar tools --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.1.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.1.0.jar tool threads --snapshot examples/diagnostics.json filter=worker limit=5
+java -jar build/libs/JVMRTDP-3.1.0.jar tool frames --snapshot examples/diagnostics.json stop=0
 ```
 
 The fixture contains two threads and a debugger stop in `demo.Queue.poll()I` at source line 24 (bytecode index 2). Tool results are JSON, suitable for further processing. See the [diagnostic tools guide](docs/TOOLS.md) for inputs, filtering and pagination.
@@ -113,7 +113,7 @@ public class Demo {
 With JDK 21, run `java Demo.java` in one terminal. In another terminal, from the JVMRTDP repository root, start the controller:
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar --cli
+java -jar build/libs/JVMRTDP-3.1.0.jar --cli
 ```
 
 At the interactive prompt:
@@ -133,7 +133,7 @@ Both processes must be running under the same authorized OS account and in the s
 
 ### Tutorial 3: Navigate the TUI
 
-Launch with `--tui`, select your test JVM and explore its views. Use these keys to navigate:
+Launch with `--tui`. Hover to highlight, click to select your test JVM and double-click to connect. Click a tab or footer button to use it. Scroll over a list, inspector or command output. Shift + wheel pans horizontally when the terminal forwards it. See [mouse controls and terminal support](docs/COMMANDS.md#mouse-controls).
 
 | Key | Action |
 | --- | --- |
@@ -191,7 +191,7 @@ lib="$PWD/build/native-install/natives/linux-x86_64/libjvmrtdp-agent.so"
 java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
 ```
 
-The fixture waits before printing `READY 25`. In terminal B run `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`. Use `ps` to identify `StartupDemo` and enter `attach <pid>` with its actual PID.
+The fixture waits before printing `READY 25`. In terminal B run `java -jar build/libs/JVMRTDP-3.1.0.jar --cli`. Use `ps` to identify `StartupDemo` and enter `attach <pid>` with its actual PID.
 
 1. Run `/where` to confirm the stop in `StartupDemo.<clinit>`. Inspect the stack with `/frames 0 5`.
 2. Run `/continue all`, then `/where` to confirm the next stop in `StartupDemo.main`.
@@ -224,7 +224,7 @@ repositories {
     mavenLocal()
 }
 dependencies {
-    implementation("nhcm.jvmrtdp:jvmrtdp:3.0.0")
+    implementation("nhcm.jvmrtdp:jvmrtdp:3.1.0")
 }
 ```
 

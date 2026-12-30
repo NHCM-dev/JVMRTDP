@@ -27,6 +27,9 @@ public final class TerminalScreen implements AutoCloseable {
     static final String YELLOW = "\033[33m";
     static final String RED = "\033[31m";
 
+    final MouseMap mouse = new MouseMap();
+    private TuiMouse decodedMouse;
+    private List<String> content = Collections.emptyList();
     private final Terminal terminal;
     private final Attributes original;
     private final BlockingQueue<InputEvent> inputEvents = new LinkedBlockingQueue<InputEvent>();
@@ -47,7 +50,17 @@ public final class TerminalScreen implements AutoCloseable {
         Attributes raw = terminal.getAttributes();
         raw.setLocalFlag(Attributes.LocalFlag.ISIG, false);
         terminal.setAttributes(raw);
-        terminal.writer().print("\033[?1049h\033[?25l\033[2J\033[H");
+        if (terminal instanceof org.jline.terminal.impl.AbstractWindowsTerminal) {
+            // The legacy Windows mouse encoder drops modifiers and horizontal wheel events.
+            // Ask ConPTY for VT input directly. JLine restores the original mode on close.
+            terminal.trackMouse(Terminal.MouseTracking.Any);
+            try {
+                long handle = org.jline.nativ.Kernel32.GetStdHandle(org.jline.nativ.Kernel32.STD_INPUT_HANDLE);
+                final int window = 8, buttons = 16, extended = 128, vt = 512;
+                org.jline.nativ.Kernel32.SetConsoleMode(handle, window | buttons | extended | vt);
+            } catch (LinkageError unavailable) { /* JLine's legacy reports remain usable. */ }
+        }
+        terminal.writer().print("\033[?1049h\033[?25l\033[2J\033[H\033[?1003h\033[?1006h");
         terminal.flush();
         inputThread = new Thread(new Runnable() {
             @Override public void run() { pumpInput(); }
@@ -117,6 +130,29 @@ public final class TerminalScreen implements AutoCloseable {
      * operations from being painted until the user pressed another key.
      */
     int readKey(long timeoutMillis) throws IOException {
+        long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        while (true) {
+            long left = until - System.nanoTime();
+            if (timeoutMillis > 0 && left <= 0) return TuiKey.NONE;
+            int key = readOne(timeoutMillis > 0 ? Math.max(1, TimeUnit.NANOSECONDS.toMillis(left)) : 0);
+            if (key != TuiKey.MOUSE) {
+                if (key != TuiKey.NONE) mouse.keyboard();
+                return key;
+            }
+            TuiMouse event = decodedMouse;
+            if (event == null) continue;
+            if (width() - 1 != lastFrameWidth || height() != lastFrameHeight) {
+                mouse.keyboard();
+                return TuiKey.NONE;
+            }
+            int mapped = mouse.dispatch(event);
+            if (!event.motion && !event.release) return mapped;
+            // Hover does not rebuild view models or request JVM data.
+            paint(mouse.highlight(content));
+        }
+    }
+
+    private int readOne(long timeoutMillis) throws IOException {
         if (!readPending) {
             readPending = true;
             readRequest.release();
@@ -171,6 +207,10 @@ public final class TerminalScreen implements AutoCloseable {
         while (sequence.length() < 8) {
             int value = terminal.reader().read(80L);
             if (value == NonBlockingReader.READ_EXPIRED || value < 0) break;
+            if (sequence.length() == 0 && second == '[' && (value == '<' || value == 'M')) {
+                decodedMouse = TuiMouse.read(terminal.reader(), value == 'M');
+                return TuiKey.MOUSE;
+            }
             sequence.append((char) value);
             if (Character.isLetter(value) || value == '~') break;
         }
@@ -218,6 +258,11 @@ public final class TerminalScreen implements AutoCloseable {
     }
 
     void draw(List<String> lines) {
+        content = lines;
+        paint(mouse.highlight(lines));
+    }
+
+    private void paint(List<String> lines) {
         PrintWriter output = terminal.writer();
         int width = Math.max(1, width() - 1);
         int height = height();
@@ -339,7 +384,7 @@ public final class TerminalScreen implements AutoCloseable {
     }
 
     /** Accept only SGR attributes. Cursor movement, erase and OSC sequences become visible text. */
-    private static int sgrEnd(String value, int index) {
+    static int sgrEnd(String value, int index) {
         if (index + 2 >= value.length() || value.charAt(index + 1) != '[') return -1;
         int cursor = index + 2;
         while (cursor < value.length()) {
@@ -369,9 +414,15 @@ public final class TerminalScreen implements AutoCloseable {
         closed = true;
         inputThread.interrupt();
         try {
-            terminal.setAttributes(original);
-            terminal.writer().print(RESET + "\033[?25h\033[?1049l");
+            terminal.writer().print("\033[?1006l\033[?1003l" + RESET + "\033[?25h\033[?1049l");
             terminal.flush();
+            if (terminal instanceof org.jline.terminal.impl.AbstractWindowsTerminal) {
+                terminal.trackMouse(Terminal.MouseTracking.Off);
+                // Do not let a pending Windows console read consume the next prompt's first key.
+                try { terminal.pause(true); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+            terminal.setAttributes(original);
         } catch (Throwable ignored) {
             // Closing the UI must never turn a successful detach/exit into a stack trace.
         } finally {

@@ -1,6 +1,6 @@
-# JVMRTDP 3.0.0
+# JVMRTDP 3.1.0
 
-[English](README.md) · [文档目录](docs/README.md) · [Java API](docs/JAVA-API.md) · [MCP 与模型接入](docs/LLM.md)
+[English](README.md) · [更新说明](RELEASE_NOTES.md) · [文档目录](docs/README.md) · [Java API](docs/JAVA-API.md) · [MCP 与模型接入](docs/LLM.md)
 
 **面向本机 HotSpot JVM 的运行时检查、调试与诊断工具。**
 
@@ -66,8 +66,8 @@ Gradle 会编译 Java 源码，并调用 CMake 构建、安装和打包本机原
 
 | 构建产物 | 用途 |
 | --- | --- |
-| `build/libs/JVMRTDP-3.0.0.jar` | 独立可执行 JAR |
-| `build/libs/jvmrtdp-3.0.0-library.jar` | Java 库，需要额外依赖 |
+| `build/libs/JVMRTDP-3.1.0.jar` | 独立可执行 JAR |
+| `build/libs/jvmrtdp-3.1.0-library.jar` | Java 库，需要额外依赖 |
 | `build/native-install/natives/` | 本机构建的原生库 |
 
 默认仅打包本机平台。制作多平台 JAR 请参阅 [Zig 交叉编译](docs/BUILD.md#portable) 和 [macOS 构建与签名](docs/BUILD.md#macos)。Java 代码及原生库应保持版本一致。
@@ -77,9 +77,9 @@ Gradle 会编译 Java 源码，并调用 CMake 构建、安装和打包本机原
 构建完成后，在仓库根目录运行：
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar --version
-java -jar build/libs/JVMRTDP-3.0.0.jar --help
-java -jar build/libs/JVMRTDP-3.0.0.jar --tui
+java -jar build/libs/JVMRTDP-3.1.0.jar --version
+java -jar build/libs/JVMRTDP-3.1.0.jar --help
+java -jar build/libs/JVMRTDP-3.1.0.jar --tui
 ```
 
 使用 `--cli` 进入交互式命令行。不带参数启动时，通常在交互式终端打开 TUI。
@@ -89,10 +89,10 @@ java -jar build/libs/JVMRTDP-3.0.0.jar --tui
 此示例无需运行目标 Java 程序、连接 JVM 或使用 AI 模型。仓库提供了合成快照 [examples/diagnostics.json](examples/diagnostics.json)。
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar tools --snapshot examples/diagnostics.json
-java -jar build/libs/JVMRTDP-3.0.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
-java -jar build/libs/JVMRTDP-3.0.0.jar tool threads --snapshot examples/diagnostics.json filter=worker limit=5
-java -jar build/libs/JVMRTDP-3.0.0.jar tool frames --snapshot examples/diagnostics.json stop=0
+java -jar build/libs/JVMRTDP-3.1.0.jar tools --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.1.0.jar tool snapshot_summary --snapshot examples/diagnostics.json
+java -jar build/libs/JVMRTDP-3.1.0.jar tool threads --snapshot examples/diagnostics.json filter=worker limit=5
+java -jar build/libs/JVMRTDP-3.1.0.jar tool frames --snapshot examples/diagnostics.json stop=0
 ```
 
 示例包含两个线程，以及位于 `demo.Queue.poll()I` 源码第 24 行（BCI 2）的调试停止点。工具以 JSON 返回结果，可供其他程序处理。参数、过滤和分页见[诊断工具指南](docs/TOOLS.md)。
@@ -113,7 +113,7 @@ public class Demo {
 使用 JDK 21，在一个终端执行 `java Demo.java`。然后打开另一个终端，在 JVMRTDP 仓库根目录运行：
 
 ```sh
-java -jar build/libs/JVMRTDP-3.0.0.jar --cli
+java -jar build/libs/JVMRTDP-3.1.0.jar --cli
 ```
 
 在交互式命令行依次输入：
@@ -133,7 +133,7 @@ exit
 
 ### 教程三：使用 TUI
 
-使用 `--tui` 启动，选择自己的测试 JVM。以下快捷键可用于浏览：
+使用 `--tui` 启动。鼠标悬停时高亮，单击选中自己的测试 JVM，双击连接。标签页和底部按钮均可点击。在列表、详情、调试检查器或命令输出上滚动，按住 Shift 滚动可横向浏览。部分终端会拦截组合键，详见[鼠标操作与终端兼容性](docs/COMMANDS.md#mouse-controls)。
 
 | 快捷键 | 功能 |
 | --- | --- |
@@ -191,7 +191,7 @@ lib="$PWD/build/native-install/natives/linux-x86_64/libjvmrtdp-agent.so"
 java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
 ```
 
-程序将在打印 `READY 25` 之前等待。终端 B 运行 `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`，用 `ps` 找到 `StartupDemo`，然后执行 `attach <pid>`。在目标提示符依次操作。
+程序将在打印 `READY 25` 之前等待。终端 B 运行 `java -jar build/libs/JVMRTDP-3.1.0.jar --cli`，用 `ps` 找到 `StartupDemo`，然后执行 `attach <pid>`。在目标提示符依次操作。
 
 1. `/where` 显示 `StartupDemo.<clinit>`。用 `/frames 0 5` 查看调用栈。
 2. `/continue all` 恢复运行，再用 `/where` 确认已暂停在 `StartupDemo.main`。
@@ -224,7 +224,7 @@ repositories {
     mavenLocal()
 }
 dependencies {
-    implementation("nhcm.jvmrtdp:jvmrtdp:3.0.0")
+    implementation("nhcm.jvmrtdp:jvmrtdp:3.1.0")
 }
 ```
 

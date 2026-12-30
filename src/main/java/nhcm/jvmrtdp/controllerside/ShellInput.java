@@ -146,6 +146,13 @@ final class ShellInput implements AutoCloseable {
     @Override public void close() {
         if (terminal != null) {
             try { if (original != null) terminal.setAttributes(original); } catch (RuntimeException ignored) { }
+            // Closing JLine interrupts its Windows reader but does not wait for the
+            // pending console read. Join it before another terminal takes over.
+            try {
+                if (terminal instanceof org.jline.terminal.impl.AbstractWindowsTerminal) terminal.pause(true);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
             try { terminal.close(); } catch (IOException ignored) { }
             terminal = null;
             reader = null;

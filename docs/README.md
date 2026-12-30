@@ -1,6 +1,6 @@
 # JVMRTDP documentation
 
-[Project overview](../README.md) · [Machine-readable documentation index](../llms.txt)
+[Project overview](../README.md) · [Release notes](../RELEASE_NOTES.md) · [Machine-readable documentation index](../llms.txt)
 
 Start with the [project README](../README.md) for requirements and introductory tutorials. To explore without attaching to a process, use the [synthetic snapshot](../examples/diagnostics.json) in the [first query tutorial](TOOLS.md#first-query).
 

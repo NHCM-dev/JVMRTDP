@@ -7,7 +7,7 @@
 Build the project first: run `.\gradlew.bat build` on Windows or `sh gradlew build` on Linux/macOS, from the repository root. The following examples use PowerShell. These commands use a [synthetic snapshot](../examples/diagnostics.json) and require no attached session or model.
 
 ```powershell
-$jar = 'build/libs/JVMRTDP-3.0.0.jar'
+$jar = 'build/libs/JVMRTDP-3.1.0.jar'
 $file = 'examples/diagnostics.json'
 java -jar $jar tools --snapshot $file
 java -jar $jar tool snapshot_summary --snapshot $file
@@ -43,7 +43,7 @@ Merge the following entry into the client configuration and adjust the absolute 
     "jvmrtdp": {
       "command": "java",
       "args": [
-        "-jar", "D:/projects/JVMRTDP/build/libs/JVMRTDP-3.0.0.jar",
+        "-jar", "D:/projects/JVMRTDP/build/libs/JVMRTDP-3.1.0.jar",
         "mcp", "--snapshot", "D:/projects/JVMRTDP/examples/diagnostics.json"
       ]
     }
@@ -84,7 +84,7 @@ The standard-library clients start one JVM per query and reread inputs. Keep fil
 ```python
 from sdk.python.jvmrtdp import Client
 
-client = Client("build/libs/JVMRTDP-3.0.0.jar", snapshot="examples/diagnostics.json")
+client = Client("build/libs/JVMRTDP-3.1.0.jar", snapshot="examples/diagnostics.json")
 print(client.call("snapshot_summary"))
 for row in client.rows("threads", limit=1):
     print(row["name"])
@@ -94,7 +94,7 @@ print(client.mcp())
 ```js
 import { Client } from "./sdk/node/jvmrtdp.mjs";
 
-const client = new Client("build/libs/JVMRTDP-3.0.0.jar", { snapshot: "examples/diagnostics.json" });
+const client = new Client("build/libs/JVMRTDP-3.1.0.jar", { snapshot: "examples/diagnostics.json" });
 for await (const frame of client.rows("frames", { stop: 0 })) console.log(frame);
 console.log(await client.tools({ openai: true }));
 ```

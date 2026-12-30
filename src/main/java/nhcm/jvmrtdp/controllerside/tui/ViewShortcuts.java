@@ -6,6 +6,35 @@ import java.util.*;
 final class ViewShortcuts {
     private ViewShortcuts() {}
 
+    static int key(String action) {
+        String shortcut = action.split(" ", 2)[0];
+        if (shortcut.length() == 1) return shortcut.charAt(0);
+        switch (shortcut) {
+            case "Enter": case "Enter/B": case "Enter/F6": return TuiKey.ENTER;
+            case "x/X": return 'x';
+            case "n/N": return 'n';
+            case "I/Esc": return 'I';
+            case "Tab": return TuiKey.TAB;
+            case "Delete": return TuiKey.DELETE;
+            case "Space": return ' ';
+            case "Backspace": return TuiKey.BACKSPACE;
+            case "Ctrl+R": return TuiKey.CTRL_R;
+            case "Ctrl+E": return TuiKey.CTRL_E;
+            case "Ctrl+X": return TuiKey.CTRL_X;
+            case "F2": return TuiKey.F2;
+            case "F3": return TuiKey.F3;
+            case "Shift+F3": return TuiKey.SHIFT_F3;
+            case "F4": return TuiKey.F4;
+            case "F5": return TuiKey.F5;
+            case "F7": return TuiKey.F7;
+            case "Shift+F7": return TuiKey.SHIFT_F7;
+            case "F8": return TuiKey.F8;
+            case "F9": case "F9/Delete": return TuiKey.F9;
+            case "Shift+F9": return TuiKey.SHIFT_F9;
+            default: return TuiKey.NONE;
+        }
+    }
+
     static List<String> forView(Tab tab, boolean inspectorFocused, boolean browseUnloaded,
             boolean horizontal) {
         List<String> result = new ArrayList<String>();

@@ -62,6 +62,8 @@ public final class ControllerTui {
                 tasks.poll();
                 if (state.attached != null) return Selection.handle(state.attached);
 
+                MouseMap mouse = screen.mouse;
+                mouse.begin();
                 int width = Math.max(1, screen.width() - 1);
                 int height = screen.height();
                 boolean columnsVisible = height >= 5;
@@ -72,7 +74,7 @@ public final class ControllerTui {
                 String activity = tasks.activity();
                 String message = state.pidInput != null ? "PID " + state.pidInput.marked() : state.editing ? "/ " + state.query.marked() : activity.isEmpty() ? status : activity;
                 int helpRows = helpVisible ? 1 : 0;
-                int maximumStatusRows = height >= 10 ? 2 : 1;
+                int maximumStatusRows = height >= 10 && !state.editing && state.pidInput == null ? 2 : 1;
                 List<String> statusRows = statusVisible
                         ? TuiFooter.statusRows(message, Math.max(1, width - 3), maximumStatusRows, state.editing ? -1 : state.statusPage)
                         : Collections.<String>emptyList();
@@ -91,16 +93,35 @@ public final class ControllerTui {
                             String.format("   %8s  %-12s %s", "PID", "UPTIME", "APPLICATION / MAIN / JAR");
                     lines.add(Studio.MUTED + TerminalScreen.pad(columns, width) + TerminalScreen.RESET);
                 }
+                int nameWidth = Math.max(1, width - (width < 52 ? 11 : 26));
+                int panLimit = Math.max(0, state.maxWidth - nameWidth + 1);
+                state.horizontal = Math.min(panLimit, state.horizontal);
                 for (int row = 0; row < body; row++) {
                     int index = state.scroll + row;
                     String text = row == 0 && state.processes.isEmpty() && !tasks.busy()
                             ? (state.scanError != null ? " " + state.scanError : state.all.isEmpty()
                                     ? " No local JVMs listed. R refresh or P enter PID" : " No matches. Esc clear filter") : "";
+                    if (!state.editing && state.pidInput == null) {
+                        mouse.area(lines.size(), 0, width, e -> {
+                            if (e.wheel != 0) {
+                                if (e.horizontal) state.horizontal = clamp(state.horizontal + e.wheel * 8, 0, panLimit);
+                                else {
+                                    state.scroll = clamp(state.scroll + e.wheel * 3, 0, Math.max(0, state.processes.size() - body));
+                                    state.selected = clamp(state.selected + 3 * e.wheel, 0, state.processes.size() - 1);
+                                }
+                            } else if (index < state.processes.size()) {
+                                state.selected = index;
+                                if (mouse.twice(state.processes.get(index).pid())) return TuiKey.ENTER;
+                            }
+                            return TuiKey.NONE;
+                        });
+                    }
                     if (index < state.processes.size()) {
                         JVMProcess process = state.processes.get(index);
-                        text = width < 52 ? String.format(" %8d  %s", process.pid(), process.displayName())
+                        String name = TuiViewport.horizontal(process.displayName(), state.horizontal, nameWidth);
+                        text = width < 52 ? String.format(" %8d  %s", process.pid(), name)
                                 : String.format("   %8d  %-12s %s", process.pid(),
-                                        process.startedAt() == null ? "-" : duration(process.uptime()), process.displayName());
+                                        process.startedAt() == null ? "-" : duration(process.uptime()), name);
                     }
                     boolean focused = index == state.selected && index < state.processes.size();
                     if (focused && width >= 52) text = " › " + text.substring(3);
@@ -115,11 +136,35 @@ public final class ControllerTui {
                             + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
                             .withZone(java.time.ZoneId.systemDefault()).format(selected.startedAt())), width));
                 }
-                for (String statusRow : statusRows) lines.add(Studio.status(statusRow, width));
+                boolean inPrompt = state.pidInput != null || state.editing;
+                for (String statusRow : statusRows) {
+                    if (inPrompt) {
+                        lines.add(mouse.editor(lines.size(), state.editing ? " › / " : " › PID ",
+                                state.editing ? state.query : state.pidInput, width));
+                        break;
+                    }
+                    mouse.area(lines.size(), 0, width, e -> {
+                        state.statusPage += e.wheel == 0 ? 1 : e.wheel;
+                        return TuiKey.NONE;
+                    });
+                    lines.add(Studio.status(statusRow, width));
+                }
                 if (helpVisible) {
-                    String help = state.pidInput != null ? "Enter attach  Esc cancel  Ctrl+U clear" : state.editing ? "Enter apply  Esc cancel  Ctrl+U clear"
-                            : "Enter attach  P PID  / filter  R refresh  F2 CLI  Q quit  ! status";
-                    lines.add(TerminalScreen.CYAN + TerminalScreen.pad(help, width) + TerminalScreen.RESET);
+                    MouseMap.Bar bar = mouse.bar(lines.size(), width);
+                    if (inPrompt) {
+                        bar.add(state.editing ? "Enter apply" : "Enter attach", TuiKey.ENTER);
+                        bar.add("Esc cancel", TuiKey.ESCAPE);
+                        bar.add("Ctrl+U clear", TuiKey.CTRL_U);
+                    } else {
+                        bar.add("Enter attach", TuiKey.ENTER);
+                        bar.add("P PID", 'p');
+                        bar.add("/ filter", '/');
+                        bar.add("R refresh", 'r');
+                        bar.add("F2 CLI", TuiKey.F2);
+                        bar.add("Q quit", 'q');
+                        bar.add("! status", '!');
+                    }
+                    lines.add(bar.toString());
                 }
                 screen.draw(lines);
                 if (tasks.busy() && !state.scanning) {
@@ -166,6 +211,7 @@ public final class ControllerTui {
                     state.query.set("");
                     state.filter();
                 } else if (key == '!') state.statusPage++;
+                else if (key == '0') state.horizontal = 0;
                 else if (key == TuiKey.HOME) state.selected = 0;
                 else if (key == TuiKey.END) state.selected = state.processes.size() - 1;
                 else if (key == TuiKey.PAGE_UP) state.selected -= body;
@@ -247,11 +293,12 @@ public final class ControllerTui {
         private boolean scanning;
         private boolean editing;
         private int statusPage;
+        private int horizontal, maxWidth;
 
         private void filter() {
             long pid = selected < processes.size() && selected >= 0 ? processes.get(selected).pid() : -1;
             processes.clear();
-            selected = scroll = statusPage = 0;
+            selected = scroll = statusPage = horizontal = maxWidth = 0;
             String term = query.toString().toLowerCase(Locale.ROOT);
             for (JVMProcess process : all) {
                 String name = process.pid() + " " + process.displayName() + " "
@@ -259,6 +306,7 @@ public final class ControllerTui {
                 if (!name.toLowerCase(Locale.ROOT).contains(term)) continue;
                 if (process.pid() == pid) selected = processes.size();
                 processes.add(process);
+                maxWidth = Math.max(maxWidth, TerminalScreen.displayWidth(process.displayName()));
             }
         }
         private int selected;

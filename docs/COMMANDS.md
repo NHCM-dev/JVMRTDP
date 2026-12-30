@@ -2,7 +2,7 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-This document describes the TUI, command line, and debugger commands in JVMRTDP 3.0.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
+This document describes the TUI, command line, and debugger commands in JVMRTDP 3.1.0. Values such as `<pid>`, `<class>`, `<method>`, and `<file>` are placeholders.
 
 ## 1. Conventions
 
@@ -20,8 +20,8 @@ See [the shell handbook](SHELL.md) for editing, expression syntax, examples, exp
 ## 2. Startup and Sessions
 
 ```powershell
-java -jar JVMRTDP-3.0.0.jar
-java -jar JVMRTDP-3.0.0.jar --cli
+java -jar JVMRTDP-3.1.0.jar
+java -jar JVMRTDP-3.1.0.jar --cli
 ```
 
 Controller commands:
@@ -53,6 +53,24 @@ exit
 `back` disconnects from the target and returns to the process list. `exit` closes JVMRTDP.
 
 ## 3. TUI Keys
+
+### Mouse controls
+
+Hover highlights the item under the pointer without changing selection. A left click selects a row. Double-click the same row to perform its Enter action. Check the PID before connecting. In Threads this can pause a thread, and in Bytecode or Debug it can toggle a breakpoint.
+
+| Area | Click | Wheel |
+| --- | --- | --- |
+| Process selector | Select a JVM or use the PID, filter, refresh and attach buttons | Move through JVMs. Shift + wheel pans the row. |
+| View tabs | Switch views | Cycle through views, including hidden tabs |
+| Lists and source or bytecode | Select a row or instruction | Move three rows. Shift + wheel pans eight columns. |
+| Details and debug inspector | Click details to reset the viewport. Click the inspector to expand or collapse it. | Scroll or pan independently of the main list |
+| Views and Keys | Select a filtered view. Clicking a help row only selects it. | Browse matches |
+| Command drawer | Place the caret, complete a suggestion, recall a command or press Run | Scroll output. Shift + wheel pans long lines. Scroll back to the left edge to restore wrapping. |
+| Status and footer | Page through status or press a labeled button | Page through long status messages |
+
+Mouse input is enabled only in full-screen mode. Use a terminal that forwards SGR mouse events. Some terminals reserve Shift + wheel for selection or scrollback. A native horizontal wheel also works. In target views use `[` and `]` to pan with the keyboard and `0` to reset. Use `I` to focus the debug inspector and `PgUp` / `PgDn` to scroll command output.
+
+### Keyboard controls
 
 In the process list, press `P` to enter a known local PID. Confirm with `Enter` or cancel with `Esc`. Press `/` to filter, `Enter` to apply or `Esc` to clear. In a target view, press `Ctrl+P` to find a view, `?` to search shortcuts or `!` to page through status messages. CLI and TUI are two interaction layers over one target session, so switching between them preserves context and TUI analysis/debugger views.
 

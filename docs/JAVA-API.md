@@ -2,7 +2,7 @@
 
 [Docs](README.md) · [Connecting](OPERATIONS.md) · [LLM guide](LLM.md)
 
-This is the practical reference for embedding JVMRTDP 3.0.0. It complements the generated
+This is the practical reference for embedding JVMRTDP 3.1.0. It complements the generated
 Javadoc: this guide explains which API to choose, what each callback contains, how debugger stops
 work, and which handles must be closed.
 

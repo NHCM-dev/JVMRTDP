@@ -35,6 +35,20 @@ final class LineBuffer {
         }
     }
 
+    /** Hit test the rendered underscore caret, including wide characters. */
+    void position(int cell) {
+        int column = 0, target = 0;
+        while (target < value.length()) {
+            if (target == cursor) column++;
+            int cp = value.codePointAt(target);
+            int width = Math.max(0, org.jline.utils.WCWidth.wcwidth(cp));
+            if (column + width > cell) break;
+            column += width;
+            target += Character.charCount(cp);
+        }
+        cursor = target;
+    }
+
     String prefix() { return value.substring(0, cursor); }
 
     void complete(String word) {
