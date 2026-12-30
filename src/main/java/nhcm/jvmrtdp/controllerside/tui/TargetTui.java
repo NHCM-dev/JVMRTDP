@@ -173,9 +173,13 @@ public final class TargetTui implements AutoCloseable {
     private long scheduledContextRevision = -1L;
     private boolean browserInitialized;
     private boolean closed;
+    private final CommandDrawer drawer;
+    private TuiResult drawerResult;
+    private boolean cliAfterCommand;
 
     public TargetTui(TargetSession session) {
         this.session = session;
+        this.drawer = new CommandDrawer(session);
         this.synchronizedBytecodeRevision = session.instrumentation().bytecode().revision();
         synchronizeManagedControls();
     }
@@ -200,6 +204,11 @@ public final class TargetTui implements AutoCloseable {
             synchronizeSessionState();
             while (session.server().isOpen() && !Thread.currentThread().isInterrupted()) {
                 tasks.poll();
+                if (drawerResult != null) return drawerResult;
+                if (cliAfterCommand && !tasks.busy()) {
+                    cliAfterCommand = false;
+                    return TuiResult.CLI;
+                }
                 // A refresh request can be temporarily rejected when a background poll and
                 // one queued action already occupy the runner. Reconcile every idle frame so
                 // CLI -> TUI context changes can never leave empty derived member panes.
@@ -304,12 +313,47 @@ public final class TargetTui implements AutoCloseable {
             }
             return null;
         }
+        if (drawer.running && !drawer.open && key != TuiKey.CTRL_K && key != TuiKey.F2) {
+            status = "Running command... Ctrl+K for output";
+            return null;
+        }
+        if (key == TuiKey.CTRL_K || (!drawer.open && key == '`')) {
+            drawer.toggle();
+            return null;
+        }
+        if (drawer.open && key == TuiKey.F2) drawer.toggle();
+        if (drawer.open) {
+            if (key == TuiKey.ENTER && tasks.userOperationBusy()) return null;
+            String line = drawer.key(key);
+            if (line != null) {
+                drawer.running = tasks.submitOrQueue("Running command...", () -> drawer.execute(line), result -> {
+                    drawer.finish(result);
+                    if (result == null) {
+                        if (drawer.open) drawer.toggle();
+                        if (!session.consumeTuiRequest()) {
+                            releasePausedDebugger();
+                            drawerResult = session.controllerExitRequested() ? TuiResult.EXIT : TuiResult.BACK;
+                        }
+                    } else {
+                        synchronizeManagedControls();
+                        requestDebuggerRefresh();
+                    }
+                }, failure -> drawer.finish("Error  " + rootMessage(failure)));
+                if (!drawer.running) drawer.finish("Error  Busy. Recall the command with Up.");
+            }
+            return null;
+        }
         if (key == '?' || key == TuiKey.CTRL_P) {
             overlay = key == '?' ? new TuiNavigator(shortcuts(), 0, true)
                     : new TuiNavigator(viewNames(), tab.ordinal(), false);
             return null;
         }
         if (key == TuiKey.F2 || key == 'c' || key == 'C') {
+            if (drawer.running) {
+                cliAfterCommand = true;
+                status = "Switching to CLI when the command finishes...";
+                return null;
+            }
             if (tasks.userOperationBusy()) { status = "Operation is still running; switch to CLI when it finishes."; return null; }
             return TuiResult.CLI;
         }
@@ -4349,16 +4393,16 @@ public final class TargetTui implements AutoCloseable {
     private String editText(String prompt, String initial) throws IOException {
         if (tasks.userOperationBusy()) { status = busyMessage(); return null; }
         final String previousStatus = status;
-        StringBuilder value = new StringBuilder(initial == null ? "" : initial);
+        LineBuffer value = new LineBuffer(initial == null ? "" : initial);
         editing = true;
         try {
             while (true) {
-                status = prompt + ": " + value + "_";
+                status = prompt + "  " + value.marked();
                 render();
                 int key = screen.readKey();
                 if (key == TuiKey.ENTER) return value.toString();
                 if (key == TuiKey.EOF || key == TuiKey.ESCAPE || key == TuiKey.F10) return null;
-                TuiKey.edit(value, key);
+                value.edit(key);
             }
         } finally {
             editing = false;
@@ -4546,12 +4590,29 @@ public final class TargetTui implements AutoCloseable {
             screen.draw(overlay.render(width, height, displayTabName(tab)));
             return;
         }
+        int fullHeight = height;
+        height -= drawer.rows(fullHeight);
         List<String> output = new ArrayList<String>();
-        output.add(TerminalScreen.CYAN + TerminalScreen.BOLD + TerminalScreen.pad(title(width), width) + TerminalScreen.RESET);
+        if (height <= 0) {
+            drawer.render(output, width, fullHeight);
+            screen.draw(output);
+            return;
+        }
+        int pauses = pausedDebuggerCount();
+        output.add(Studio.header(title(width), pauses == 0 ? "CONNECTED" : pauses + " PAUSED", width));
         boolean tabsVisible = height >= 5;
-        boolean statusVisible = height >= 3;
-        boolean helpVisible = height >= 4;
+        boolean statusVisible = height >= 3 && !drawer.open;
+        boolean helpVisible = height >= 4 && !drawer.open;
         if (tabsVisible) output.add(TuiNavigator.tabs(viewNames(), tab.ordinal(), width));
+        if (height >= 11) {
+            int totalItems = itemCount(tab);
+            String caption = tab == Tab.DEBUG || tab == Tab.BYTECODE
+                    ? (bytecodeMethod.isEmpty() ? (tab == Tab.DEBUG ? "Debugger" : "Bytecode") : "Bytecode  /  " + bytecodeMethod)
+                    : tab == Tab.SOURCE ? "Source  /  " + engine
+                    : displayTabName(tab).toUpperCase(Locale.ROOT) + "   " + (totalItems == 0 ? "0" :
+                        Math.min(selection() + 1, totalItems) + " of " + totalItems);
+            output.add(Studio.section(caption, width));
+        }
         List<String> statusRows = Collections.emptyList();
         if (statusVisible) {
             String taskActivity = tasks.activity();
@@ -4564,7 +4625,7 @@ public final class TargetTui implements AutoCloseable {
                 statusPage = 0;
             }
             int maximumStatusRows = editing ? Math.max(1, height - output.size() - 2) : height >= 12 ? 2 : 1;
-            statusRows = TuiFooter.statusRows(activity, width, maximumStatusRows, editing ? -1 : statusPage);
+            statusRows = TuiFooter.statusRows(activity, Math.max(1, width - 3), maximumStatusRows, editing ? -1 : statusPage);
         }
         int reservedFooterRows = statusRows.size() + (helpVisible ? 1 : 0);
         int bodyRows = Math.max(0, height - output.size() - reservedFooterRows);
@@ -4575,12 +4636,12 @@ public final class TargetTui implements AutoCloseable {
             else renderBrowserPane(output, width, bodyRows);
         }
         for (String statusRow : statusRows) {
-            output.add(TerminalScreen.REVERSE
-                    + TerminalScreen.pad(statusRow, width) + TerminalScreen.RESET);
+            output.add(Studio.status(statusRow, width));
         }
         if (helpVisible) output.add(editing
                 ? TerminalScreen.pad("Enter apply  Esc cancel  Ctrl+U clear", width)
                 : TuiNavigator.hints(width, shortcuts()));
+        if (drawer.open) drawer.render(output, width, fullHeight);
         screen.draw(output);
     }
 
@@ -4662,7 +4723,7 @@ public final class TargetTui implements AutoCloseable {
             }
             int rightIndex = tab == Tab.SOURCE ? scrolls[tab.ordinal()] + row : row;
             String rightText = rightIndex < right.size() ? right.get(rightIndex) : "";
-            output.add(leftCell + " | " + TerminalScreen.pad(TuiViewport.horizontal(rightText,
+            output.add(leftCell + Studio.RULE + TerminalScreen.pad(TuiViewport.horizontal(rightText,
                     horizontalOffsets[tab.ordinal()], rightWidth), rightWidth));
         }
     }
@@ -4685,13 +4746,14 @@ public final class TargetTui implements AutoCloseable {
                     ? String.format("%s%" + digits + "d ", executing ? ">" : " ", index + 1) : "";
             String source = index < sourceLines.size()
                     ? TuiViewport.horizontal(sourceLines.get(index), horizontal, contentWidth) : "";
-            String line = TerminalScreen.DIM + TerminalScreen.pad(gutter, gutterWidth) + TerminalScreen.RESET;
-            if (contentWidth > 0) line += " " + TerminalScreen.pad(source, contentWidth);
+            String number = TerminalScreen.pad(gutter, gutterWidth);
+            String code = contentWidth > 0 ? " " + TerminalScreen.pad(source, contentWidth) : "";
+            String line;
             if (index < sourceLines.size() && (executing || index == cursor)) {
-                String style = (executing ? TerminalScreen.BOLD + TerminalScreen.YELLOW : "")
-                        + (index == cursor ? TerminalScreen.REVERSE : "");
-                line = style + line + TerminalScreen.RESET;
-            }
+                String style = (index == cursor ? TerminalScreen.REVERSE : "")
+                        + (executing ? TerminalScreen.BOLD + TerminalScreen.YELLOW : "");
+                line = style + number + code + TerminalScreen.RESET;
+            } else line = Studio.MUTED + number + TerminalScreen.RESET + Studio.source(code);
             output.add(line);
         }
     }
@@ -4838,6 +4900,11 @@ public final class TargetTui implements AutoCloseable {
                     : entry.kind() == TuiBrowserEntry.Kind.PACKAGE ? "Package: " + entry.name()
                     : entry.kind() == TuiBrowserEntry.Kind.FIELD ? "Field: " + entry.name()
                     : "Method: " + entry.name());
+            if (entry.kind() == TuiBrowserEntry.Kind.PACKAGE || entry.kind() == TuiBrowserEntry.Kind.PARENT) {
+                Collections.addAll(result, "", "  Enter       Open package", "  Backspace   Parent package",
+                        "  /           Filter this list", "  F           Search all packages", "",
+                        "  Ctrl+K      Run a command", "  Ctrl+P      Switch view", "  ?           Search all keys");
+            }
             if (entry.unloaded()) {
                 result.add("State: UNLOADED (catalog metadata only)");
                 if (entry.unloadedClass() != null) {
@@ -5086,9 +5153,9 @@ public final class TargetTui implements AutoCloseable {
             return;
         }
         boolean compactGutter = width < 78;
-        int gutterWidth = compactGutter ? Math.min(14, width) : Math.min(23, width);
+        int gutterWidth = bytecode == null ? 0 : compactGutter ? Math.min(14, width) : Math.min(23, width);
         int sideWidth = inspectorVisible(width) ? Math.min(64, Math.max(34, width * 31 / 100)) : 0;
-        int separators = gutterWidth < width ? (sideWidth == 0 ? 3 : 6) : 0;
+        int separators = (gutterWidth > 0 && gutterWidth < width ? 3 : 0) + (sideWidth > 0 ? 3 : 0);
         int centerWidth = Math.max(0, width - gutterWidth - sideWidth - separators);
         List<BytecodeInstruction> instructions = bytecode == null
                 ? Collections.<BytecodeInstruction>emptyList() : bytecode.instructions();
@@ -5118,12 +5185,24 @@ public final class TargetTui implements AutoCloseable {
                         : String.format("%s%s #%04d B%05d L%-5s", stopped ? ">" : " ", breakpoint ? "*" : " ",
                                 index, instruction.offset(), sourceLine);
                 instructionText = instructionText(instruction);
-            } else if (index == 0 && bytecode == null) {
-                String foregroundActivity = tasks.activity();
-                instructionText = !foregroundActivity.isEmpty() ? foregroundActivity
-                        : tab == Tab.DEBUG
-                                ? "Waiting for a stop; press T to select any JVM thread, then F6 to pause it."
-                                : "Select a method and press B/Enter to load bytecode.";
+            } else if (bytecode == null) {
+                if (row == 0 && !tasks.activity().isEmpty()) instructionText = tasks.activity();
+                else if (tab == Tab.DEBUG) {
+                    switch (row) {
+                        case 0: instructionText = pausedDebuggerCount() == 0 ? "  Waiting for a stop" : "  Thread paused"; break;
+                        case 2: instructionText = "  T        Choose a thread"; break;
+                        case 3: instructionText = "  F6       Pause in Threads"; break;
+                        case 4: instructionText = "  G        Show current frame"; break;
+                        case 6: instructionText = "  Ctrl+K   Open command drawer"; break;
+                        case 7: instructionText = "           /where   /frames   /locals"; break;
+                        case 9: instructionText = "  F7       Step one instruction"; break;
+                        case 10: instructionText = "  F8       Resume"; break;
+                    }
+                } else {
+                    if (row == 0) instructionText = "  No method selected";
+                    if (row == 2) instructionText = "  Ctrl+P   Choose Methods";
+                    if (row == 3) instructionText = "  Enter    Open selected method";
+                }
             }
             else if (index == 0 && instructions.isEmpty()) instructionText = "<no Code attribute: native or abstract method>";
             String gutterCell = TerminalScreen.pad(gutter, gutterWidth);
@@ -5133,13 +5212,19 @@ public final class TargetTui implements AutoCloseable {
             if (index < instructions.size() && (index == cursor
                     || instructions.get(index).offset() == executionLocation)) {
                 boolean executing = instructions.get(index).offset() == executionLocation;
-                String style = (executing ? TerminalScreen.BOLD + TerminalScreen.YELLOW : "")
-                        + (index == cursor ? TerminalScreen.REVERSE : "");
+                String style = (index == cursor ? TerminalScreen.REVERSE : "")
+                        + (executing ? TerminalScreen.BOLD + TerminalScreen.YELLOW : "");
                 gutterCell = style + gutterCell + TerminalScreen.RESET;
                 centerCell = style + centerCell + TerminalScreen.RESET;
+            } else if (index < instructions.size()) {
+                gutterCell = (gutter.contains("*") ? TerminalScreen.RED : Studio.MUTED)
+                        + gutterCell + TerminalScreen.RESET;
+                if (horizontalOffsets[tab.ordinal()] == 0) centerCell = Studio.instruction(centerCell);
             }
             String line = gutterCell;
-            if (centerWidth > 0) line += " | " + centerCell;
+            if (bytecode == null) centerCell = (row == 0 ? Studio.MINT + TerminalScreen.BOLD : Studio.INK)
+                    + centerCell + TerminalScreen.RESET;
+            if (centerWidth > 0) line += (gutterWidth > 0 ? Studio.RULE : "") + centerCell;
             if (sideWidth > 0) {
                 String sideText;
                 if (row == 0) {
@@ -5150,8 +5235,10 @@ public final class TargetTui implements AutoCloseable {
                     int sideIndex = inspectorScroll + row - 1;
                     sideText = sideIndex < side.size() ? side.get(sideIndex) : "";
                 }
-                line += " | " + TerminalScreen.pad(TuiViewport.horizontal(
+                String sideCell = TerminalScreen.pad(TuiViewport.horizontal(
                         sideText, inspectorHorizontal, sideWidth), sideWidth);
+                line += Studio.RULE + (row == 0 ? Studio.IRIS + TerminalScreen.BOLD
+                        + sideCell + TerminalScreen.RESET : sideCell);
             }
             output.add(line);
         }

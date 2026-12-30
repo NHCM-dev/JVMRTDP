@@ -20,10 +20,10 @@ import java.util.concurrent.TimeUnit;
 /** Minimal alternate-screen renderer with raw arrow/function-key input. */
 public final class TerminalScreen implements AutoCloseable {
     static final String RESET = "\033[0m";
-    static final String REVERSE = "\033[7m";
+    static final String REVERSE = "\033[48;5;24m\033[38;5;231m";
     static final String BOLD = "\033[1m";
     static final String DIM = "\033[2m";
-    static final String CYAN = "\033[36m";
+    static final String CYAN = "\033[38;5;81m";
     static final String YELLOW = "\033[33m";
     static final String RED = "\033[31m";
 
@@ -44,6 +44,9 @@ public final class TerminalScreen implements AutoCloseable {
         this.terminal = terminal;
         this.original = terminal.getAttributes();
         terminal.enterRawMode();
+        Attributes raw = terminal.getAttributes();
+        raw.setLocalFlag(Attributes.LocalFlag.ISIG, false);
+        terminal.setAttributes(raw);
         terminal.writer().print("\033[?1049h\033[?25l\033[2J\033[H");
         terminal.flush();
         inputThread = new Thread(new Runnable() {

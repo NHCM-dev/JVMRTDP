@@ -6,7 +6,7 @@ import java.util.*;
 final class TuiNavigator {
     private final List<String> entries;
     private final boolean help;
-    private final StringBuilder query = new StringBuilder();
+    private final LineBuffer query = new LineBuffer("");
     private final List<Integer> matches = new ArrayList<>();
     private int selected;
     private int scroll;
@@ -41,7 +41,11 @@ final class TuiNavigator {
         else if (key == TuiKey.PAGE_DOWN) selected += page;
         else if (key == TuiKey.HOME) selected = 0;
         else if (key == TuiKey.END) selected = matches.size() - 1;
-        else if (TuiKey.edit(query, key)) filter();
+        else {
+            String before = query.toString();
+            query.edit(key);
+            if (!query.toString().equals(before)) filter();
+        }
         selected = Math.max(0, Math.min(selected, matches.size() - 1));
         return null;
     }
@@ -49,15 +53,15 @@ final class TuiNavigator {
     List<String> render(int width, int height, String view) {
         List<String> lines = new ArrayList<>();
         String title = help ? " Keys / " + view : " Views";
-        lines.add(TerminalScreen.BOLD + TerminalScreen.CYAN
-                + TerminalScreen.pad(title + "   > " + query + "_", width) + TerminalScreen.RESET);
-        page = Math.max(1, height - 2);
+        lines.add(Studio.header(title + "   › " + query.marked(), matches.size() + " MATCHES", width));
+        if (height >= 7) lines.add(Studio.section(help ? "Shortcuts" : "Jump to view", width));
+        page = Math.max(1, height - lines.size() - 1);
         scroll = Math.max(0, Math.min(scroll, Math.max(0, matches.size() - page)));
         if (selected < scroll) scroll = selected;
         if (selected >= scroll + page) scroll = selected - page + 1;
         for (int row = 0; row < page && lines.size() < height; row++) {
             int i = scroll + row;
-            String text = i < matches.size() ? "  " + entries.get(matches.get(i)) :
+            String text = i < matches.size() ? (i == selected ? " › " : "   ") + entries.get(matches.get(i)) :
                     i == 0 ? "  No matches" : "";
             lines.add(i == selected && !matches.isEmpty()
                     ? TerminalScreen.REVERSE + TerminalScreen.pad(text, width) + TerminalScreen.RESET
@@ -84,15 +88,16 @@ final class TuiNavigator {
             }
             if (!added) break;
         }
-        return result;
+        return Studio.MUTED + result.replace(TerminalScreen.RESET, TerminalScreen.RESET + Studio.MUTED) + TerminalScreen.RESET;
     }
 
     static String hints(int width, List<String> actions) {
-        StringBuilder bar = new StringBuilder("? Keys  Ctrl+P Views");
+        StringBuilder bar = new StringBuilder("? Keys  Ctrl+P Views  Ctrl+K Command");
         for (String action : actions) {
-            if (bar.length() + 2 + action.length() > width) break;
+            if ("Ctrl+K Command".equals(action)) continue;
+            if (bar.length() + 3 + action.length() > width) break;
             bar.append("  ").append(action);
         }
-        return TerminalScreen.CYAN + TerminalScreen.pad(bar.toString(), width) + TerminalScreen.RESET;
+        return Studio.hint(bar.toString(), width);
     }
 }

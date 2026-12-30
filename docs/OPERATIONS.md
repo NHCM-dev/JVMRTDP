@@ -55,6 +55,27 @@ java "-agentpath:$lib" -jar application.jar
 
 For the Windows-to-Linux build, the Linux path starts with `build/cross/natives/`. On macOS select the signed dylib described in [Build](BUILD.md#macos). Existing startup options such as `break-main=com.example.App` and `break-clinit=com.example.Component` follow the library path after `=`. Use startup stops only in a controlled test. Confirm that you can connect and resume the thread first.
 
+### Startup breakpoints
+
+Compile `examples/StartupDemo.java` with `javac -g -d build/demo examples/StartupDemo.java`. For the Windows or Linux path above, run `java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo`. The library must match the architecture of the target JVM. Use either an absolute path or the short name on the command line.
+
+To use the short name in PowerShell, set `$env:PATH = "$(Split-Path $lib);$env:PATH"` for the current terminal. In Bash on Linux, run `export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`. Then run `java -agentlib:jvmrtdp-agent=break-clinit=StartupDemo,break-main=StartupDemo -cp build/demo StartupDemo`. Keep only the intended build on the library search path. On macOS prefer the signed library's absolute path.
+
+Connect from a second terminal with `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`, `ps` and `attach <pid>`. Check `/where` for `<clinit>`, run `/continue all`, check `/where` for `main`, then resume again. The demo prints `READY 25`. Each stop triggers once. `breakclinit` is an alias for `break-clinit`. Use fully qualified class names. A class with only compile-time constants may lack a static initializer. A missing stop can also mean a mismatched class name or missing JVMTI capability. Inspect `native` and `jvmti capabilities` in the session.
+
+### Filter startup events
+
+Use one command at a time with the same `lib` and compiled demo. Quote the entire option to protect the method separator, parentheses and JVM descriptors from the shell.
+
+```sh
+java "-agentpath:${lib}=break-entry=StartupDemo#price#()I,break-exit=StartupDemo#price#()I" -cp build/demo StartupDemo
+java "-agentpath:${lib}=break-exception=StartupDemoFailure" -cp build/demo StartupDemo --exception
+```
+
+- `break-entry` and `break-exit` take `Class#method#descriptor`. In the first example, attach to the waiting demo. Check `/where` and use `/continue all` at each pause. The second stop reports the return value 25. The descriptor `()I` selects the zero-argument method returning an int.
+- `break-exception` takes the thrown exception's class pattern. In the second example the stop occurs in `main`, before the catch block. Resume to see `RECOVERED` and `READY 25`.
+- These filters can match repeatedly. Keep them narrow, especially for method events. Use a new test JVM for each example. Use commas between options and keep semicolons inside reference descriptors.
+
 ## Troubleshooting
 
 | Symptom | Check |

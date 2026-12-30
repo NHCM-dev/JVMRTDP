@@ -6,6 +6,8 @@ This document describes the TUI, command line, and debugger commands in JVMRTDP 
 
 ## 1. Conventions
 
+See [the shell handbook](SHELL.md) for editing, expression syntax, examples, expected results and common mistakes. Ctrl+K opens a command drawer in a target view. Ctrl+P opens the view switcher.
+
 - JVMRTDP defaults to the TUI in a terminal. Use `--cli` for commands. Piped input selects the CLI and suppresses prompts.
 - The controller prompt is `jvmrtdp>`.
 - After connecting, the prompt is `target[<pid>|<context>]>`.
@@ -39,7 +41,7 @@ exit | quit
 Target-session commands:
 
 ```text
-help [syntax]
+help [command [action]|syntax]
 tools
 tool runtime_stats
 back
@@ -84,6 +86,7 @@ In the process list, press `P` to enter a known local PID. Confirm with `Enter` 
 | `A` | Decompile the selected or current class |
 | `K` | Show or hide `<init>` / `<clinit>` |
 | `O` | Export the current content |
+| `Ctrl+K` | Toggle the command drawer. Use Tab for completion, Up / Down for history and PgUp / PgDn to scroll results. |
 | `F2` | Switch to the CLI |
 | `Q` | Go back or exit |
 
@@ -404,6 +407,8 @@ CFR's mapping is from actual bytecode locations to decompiled output rows and do
 
 ## 9. Debugger
 
+Read [examples for every debugger action](SHELL.md#debugger-actions) or type `help debugger step` for a single card.
+
 ### 9.1 State and Events
 
 ```text
@@ -411,10 +416,9 @@ debugger status
 debugger enable
 debugger disable
 debugger locations
-debugger locations
 ```
 
-Startup `break-main` and `break-clinit` stops are one-shot entry pauses. `break-entry=class#method#descriptor`, `break-exit=...`, and `break-exception=class-glob` install event stops before a controller attaches. Separate agent options with commas. Normal breakpoints remain active until cleared.
+The [startup walkthrough](../README.md#tutorial-5--pause-during-initialization-and-at-main) uses both `-agentpath` and `-agentlib`. Startup `break-main` and `break-clinit` (also `breakclinit`) stops are one-shot entry pauses. `break-entry=class#method#descriptor`, `break-exit=...`, and `break-exception=class-glob` install event stops before a controller attaches. Separate agent options with commas. Normal breakpoints remain active until cleared.
 
 ### 9.2 Breakpoints
 
@@ -472,7 +476,7 @@ debugger pause-all
 debugger frames [paused-index] [max]
 debugger stack [paused-index] [max]
 debugger locals [paused-index] [depth]
-debugger local-context <paused-index> <depth> <slot>
+debugger local-context <paused-index> <depth> <local-index>
 debugger local-set <paused-index> <depth> <local-index> <value>
 debugger force-return <paused-index> <value>
 debugger force-return-void <paused-index>
@@ -480,7 +484,7 @@ debugger current [paused-index] [depth] [radius]
 debugger sample <all-thread-index> [depth] [radius]
 ```
 
-`all-thread-index` comes from the complete `debugger threads` list; `paused-index` comes from the paused-thread list. `local-context` stores a local value as a writable current context; `set context` or `local-set` writes through to the paused frame.
+`all-thread-index` comes from the complete `debugger threads` list; `paused-index` comes from the paused-thread list. For `local-context` and `local-set`, use the bracketed row index in `debugger locals`. The JVM slot is shown separately as `slot=N`. Recheck the list after each step. `local-context` stores a local value as a writable current context; `set context` or `local-set` writes through to the paused frame.
 
 The TUI `frames` view lists every captured frame with its exact method descriptor and BCI.
 `@` marks the actual suspension/sample point and `>` marks the selected inspection frame.

@@ -24,6 +24,12 @@ public final class DLLSupport {
         // same image through JNI later binds those classes to the OnLoad environment.
         String filename = Paths.get(AGENT_RESOURCE).getFileName().toString();
         for (String option : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+            if (option.equals("-agentlib:jvmrtdp-agent") || option.startsWith("-agentlib:jvmrtdp-agent=")) {
+                // Bind the image selected at VM startup. A second extraction would have
+                // separate JVMTI state and could not see an existing startup stop.
+                System.loadLibrary("jvmrtdp-agent");
+                return;
+            }
             if (!option.startsWith("-agentpath:")) continue;
             String path = option.substring("-agentpath:".length()).split("=", 2)[0];
             Path agent = Paths.get(path);

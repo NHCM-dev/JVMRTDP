@@ -250,6 +250,7 @@ tasks.named('compileJava') {
 }
 
 tasks.named('processResources') {
+    from('docs/SHELL.md')
     dependsOn 'copyNativeLibraries'
 }
 

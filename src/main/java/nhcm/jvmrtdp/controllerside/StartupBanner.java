@@ -12,6 +12,7 @@ public class StartupBanner {
 
     public static void printTo(PrintStream output) {
         Objects.requireNonNull(output, "output");
-        output.println(BuildInfo.displayVersion() + "    ps  /  attach <pid>  /  tui  /  tools  /  help");
+        output.println("  " + BuildInfo.displayVersion() + "    Local Java diagnostics");
+        output.println("  ps  ·  attach <pid>  ·  tui  ·  help       Tab complete  /  Ctrl+R search");
     }
 }

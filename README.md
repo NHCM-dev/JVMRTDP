@@ -143,6 +143,7 @@ Launch with `--tui`, select your test JVM and explore its views. Use these keys 
 | P (process list) | Enter a known PID |
 | R (process list) | Refresh discovery |
 | Ctrl+P | Find a target view |
+| Ctrl+K | Toggle the command drawer |
 | Tab / Shift+Tab | Switch views |
 | Backspace | Return to the parent context |
 | ? | Find shortcuts |
@@ -150,6 +151,61 @@ Launch with `--tui`, select your test JVM and explore its views. Use these keys 
 | Q | Go back or exit |
 
 The CLI and TUI share the target session. For the complete view and command reference, see [Commands](docs/COMMANDS.md).
+
+### Tutorial 4 · Evaluate expressions in either interface
+
+After attaching to the test JVM, enter these lines at the target prompt or press `Ctrl+K` in the TUI to open a command drawer below the current view. Both interfaces share workspace variables and input history.
+
+```text
+var label = "orders"
+/methods label sub
+var count = label.length()
+label = label.substring(1)
+java.lang.Math.max(count, 10)
+/vars
+/drop count
+/drop label
+```
+
+The method list shows the substring overloads. Type `label.len` and press Tab to complete `label.length()`. The length is 6, the new label is `"rders"` and the static call returns 10. The expression grammar handles simple assignments and single calls. For ambiguous overloads, see `help invoke` to specify a descriptor. Calls and field writes can change application state.
+
+- **CLI**  Use arrows to recall and edit, Tab to complete, Ctrl+R to search, Ctrl+C to cancel input and Ctrl+L or `clear` to redraw. Use `history clear` to forget previous commands.
+- **TUI**  In the drawer use Tab for completion, PgUp / PgDn for output and Esc to cancel input. Ctrl+K hides the drawer.
+- **Help**  Try `help repl`, `help debugger step` or `class --help`. See the [shell handbook](docs/SHELL.md) for worked examples.
+
+### Tutorial 5 · Pause during initialization and at main
+
+To catch startup events, preload the matching native agent in the **test JVM**. Build the project and run `javac -g -d build/demo examples/StartupDemo.java` from the repository root. In terminal A, choose the appropriate command for your platform.
+
+**Windows x64 · PowerShell**
+
+```powershell
+$lib = (Resolve-Path build/native-install/natives/windows-x86_64/jvmrtdp-agent.dll).Path
+java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
+```
+
+**Linux x64 · Bash**
+
+```sh
+lib="$PWD/build/native-install/natives/linux-x86_64/libjvmrtdp-agent.so"
+java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
+```
+
+The fixture waits before printing `READY 25`. In terminal B run `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`. Use `ps` to identify `StartupDemo` and enter `attach <pid>` with its actual PID.
+
+1. Run `/where` to confirm the stop in `StartupDemo.<clinit>`. Inspect the stack with `/frames 0 5`.
+2. Run `/continue all`, then `/where` to confirm the next stop in `StartupDemo.main`.
+3. Run `/continue all` again. Terminal A should print `READY 25` and exit.
+
+Both `break-clinit` (alias `breakclinit`) and `break-main` are one-shot stops. The class must have an actual initializer or a static `main(String[])` respectively. Use fully qualified class names and separate options with commas.
+
+If the matching native directory is already on Windows `PATH` or Linux `LD_LIBRARY_PATH`, load by library name without a file prefix or extension.
+
+```sh
+java -agentlib:jvmrtdp-agent=break-main=StartupDemo -cp build/demo StartupDemo
+```
+
+This variant stops only at main. JDK Attach is still required for the controller. Zig places Linux output in `build/cross/natives/linux-x86_64/`. For macOS see [signing](docs/BUILD.md#macos). For `break-entry`, `break-exit` and `break-exception`, run the [two event examples](docs/OPERATIONS.md#filter-startup-events) with the same demo.
 
 ## Use JVMRTDP as a Java library
 

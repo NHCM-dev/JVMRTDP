@@ -24,16 +24,19 @@ python3 tests/e2e/run.py --report build/reports/e2e/linux.json
 
 Use `--only cli` to skip the terminal dependency while retaining diagnostic SDK, MCP, and model-adapter checks. Use `--only tui` to isolate terminal interaction issues, including the transition to the CLI with F2. For macOS, start with `--only cli` and run the separate platform signature checks; macOS runtime validation is still pending.
 
+Run `python tests/e2e/startup.py` separately with the same JAR (use `python3` on Linux). It compiles [StartupDemo](../examples/StartupDemo.java), verifies the two stops in order, checks the `breakclinit` alias, checks `-agentlib` with a temporary library search path, and exercises the entry, exit and exception filters. Each run must reach `READY 25` and exit.
+
 ## Acceptance criteria
 
 | Check | Expected behavior |
 | --- | --- |
+| Expressions | Bind strings and integers, select overloads, call an inherited method on a new StringBuilder, write and read the cart field, then release all variables. |
 | CLI and class analysis | Find both `price` overloads; CFR, Procyon, and bytecode output show `multiplyExact`. Verify exported class data, reference lifecycle, script branches, and batch execution. |
 | Debugger | The fixture's `shop-worker` pauses in the selected overload. Stack and local metadata identify the multiplication line while the independent timer advances. Stepping, stepping out, and continuing succeed. |
 | Order state | The fixture verifies revenue of 1,000 cents after the discounted order and warm-up, and 1,400 cents after the field-watch scenario. A zero-quantity order is rejected without changing revenue. |
 | Disconnect and reconnect | The fixture continues processing after disconnects and completes the full scenario with 1,780 cents in revenue. |
 | [Diagnostic interfaces](../tests/e2e/diagnostics.py) | Compare JSON, JSONL, Python SDK, and MCP stop/frame data. Exercise all ten offline tools, resources, prompts, and recovery from invalid requests. Verify live statistics in the fixture's CLI session. |
-| [Terminal interaction](../tests/e2e/terminal.py) | Verify filtering, PID entry, help, view search, thread listing, resizing, switching to the CLI, context preservation, and exit. |
+| [Terminal interaction](../tests/e2e/terminal.py) | Verify filtering, PID entry, help, view search, thread listing, resizing, command drawer editing, F2 switching, Ctrl+C, completion, history, context preservation, stepping and exit. |
 | Model adapter | A local mock HTTP service queries the stops and stop details. The test verifies that a fixture-local marker does not appear in projected tool responses or model requests. No API key or external service is required. |
 
 The runner writes the JSON report specified by `--report` only after all selected checks pass. Check the process exit code and the report's `jarSha256` to avoid mistaking a previous report for a current result. Temporary directories are cleaned up when the test exits; the report retains the diagnostic metadata needed for validation.

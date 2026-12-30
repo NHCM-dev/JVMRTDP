@@ -9,6 +9,7 @@ final class ViewShortcuts {
     static List<String> forView(Tab tab, boolean inspectorFocused, boolean browseUnloaded,
             boolean horizontal) {
         List<String> result = new ArrayList<String>();
+        result.add("Ctrl+K Command");
         if (inspectorFocused) {
             Collections.addAll(result, "[ / ] Horizontal", "0 Reset", "I/Esc Bytecode",
                     "Up/Down Info", "PgUp/PgDn Page", "Home/End Edge",

@@ -49,21 +49,19 @@ public class ControllerShell {
     }
 
     public void run() {
-        boolean prompt = System.console() != null;
-        if (prompt) StartupBanner.printTo(output);
-        while (!Thread.currentThread().isInterrupted()) {
-            if (prompt) output.print("jvmrtdp> ");
-            output.flush();
-            String line;
-            try {
-                line = input.readLine();
-            } catch (IOException exception) {
-                error.println("Cannot read command: " + exception.getMessage());
-                return;
+        try (ShellInput editor = new ShellInput(input, output, new java.util.ArrayList<>(),
+                prefix -> ShellInput.choices(commands, prefix))) {
+            if (editor.interactive()) StartupBanner.printTo(output);
+            while (!Thread.currentThread().isInterrupted()) {
+                String line = editor.read("jvmrtdp> ");
+                if (line == null) return;
+                String command = line.trim().split("\\s+", 2)[0];
+                if ("attach".equalsIgnoreCase(command) || "inject".equalsIgnoreCase(command)
+                        || "tui".equalsIgnoreCase(command)) editor.close();
+                if (!execute(line)) return;
             }
-            if (line == null || !execute(line)) {
-                return;
-            }
+        } catch (IOException exception) {
+            error.println("Cannot read command: " + exception.getMessage());
         }
     }
 
@@ -90,7 +88,7 @@ public class ControllerShell {
 
     private boolean execute(String rawLine) {
         try {
-            CommandLine line = CommandLine.parse(rawLine);
+            CommandLine line = CommandLine.parse(CommandGuide.normalize(rawLine));
             if (line.name().isEmpty()) {
                 return true;
             }
@@ -139,14 +137,15 @@ public class ControllerShell {
             if (arguments.size() > 1) {
                 shell.error.println("Usage: " + usage());
             } else if (arguments.size() == 1) {
+                if (CommandGuide.special(shell.output, arguments.get(0))) return true;
                 ShellCommand<ControllerShell> command = shell.commands.find(arguments.get(0));
                 if (command == null) {
                     shell.error.println("Unknown command: " + arguments.get(0));
                 } else {
-                    shell.output.println("Usage: " + command.usage());
-                    shell.output.println(command.description());
+                    CommandGuide.show(shell.output, command);
                 }
             } else {
+                shell.output.println("Shell  clear / history / Ctrl+R search / Tab complete / Ctrl+C cancel");
                 for (ShellCommand<ControllerShell> command : shell.commands.commands()) {
                     shell.output.printf("%-14s %s%n", command.name(), command.description());
                 }

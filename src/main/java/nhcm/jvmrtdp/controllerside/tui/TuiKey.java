@@ -38,6 +38,7 @@ final class TuiKey {
     static final int BACKSPACE = 8;
     static final int DELETE = 127;
     static final int CTRL_P = 16;
+    static final int CTRL_K = 11;
 
     static boolean edit(StringBuilder buffer, int key) {
         if (key == CTRL_U) buffer.setLength(0);

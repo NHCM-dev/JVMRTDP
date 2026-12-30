@@ -8,13 +8,19 @@ final class TargetHelp extends ShellCommand<TargetSession> {
     private final ShellCommandRegistry<TargetSession> commands;
 
     TargetHelp(ShellCommandRegistry<TargetSession> commands) {
-        super("help", "help [command|syntax]", "Lists commands and context-language examples.", "?");
+        super("help", "help [command [action]|syntax]", "Lists commands and context-language examples.", "?");
         this.commands = commands;
     }
 
     @Override
     public boolean execute(TargetSession session, List<String> arguments) {
-        if (arguments.size() > 1) return usageError(session);
+        if (arguments.size() == 2) {
+            ShellCommand<TargetSession> command = commands.find(arguments.get(0));
+            if (command != null && CommandGuide.detail(session.output(), command.name(), arguments.get(1))) return true;
+            session.error().println("Unknown help topic. Try help " + arguments.get(0));
+            return true;
+        }
+        if (arguments.size() > 2) return usageError(session);
         if (arguments.size() == 1 && "syntax".equalsIgnoreCase(arguments.get(0))) {
             session.output().println("Context navigation:");
             session.output().println("  context class java.lang.System");
@@ -51,13 +57,10 @@ final class TargetHelp extends ShellCommand<TargetSession> {
             return true;
         }
         if (arguments.size() == 1) {
+            if (CommandGuide.special(session.output(), arguments.get(0))) return true;
             ShellCommand<TargetSession> command = commands.find(arguments.get(0));
             if (command == null) session.error().println("Unknown target command: " + arguments.get(0));
-            else {
-                session.output().println("Usage: " + command.usage());
-                session.output().println(command.description());
-                if (!command.aliases().isEmpty()) session.output().println("Aliases  " + String.join(", ", command.aliases()));
-            }
+            else CommandGuide.show(session.output(), command);
             return true;
         }
         Map<String, List<String>> groups = new LinkedHashMap<>();
@@ -65,6 +68,8 @@ final class TargetHelp extends ShellCommand<TargetSession> {
             groups.computeIfAbsent(group(command.name()), key -> new ArrayList<>()).add(command.name());
         }
         groups.forEach((label, names) -> session.output().printf("%-12s %s%n", label, String.join("  ", names)));
+        session.output().println("Shell        clear  history  /vars  /methods  /drop  /where  /frames  /locals  /step  /out  /continue  /break");
+        session.output().println("Expressions  var name = \"orders\"   name.length()   help repl");
         session.output().println("Use help <command> for arguments or help syntax for examples.");
         return true;
     }

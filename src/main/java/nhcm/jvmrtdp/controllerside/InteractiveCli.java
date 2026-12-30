@@ -116,23 +116,23 @@ public class InteractiveCli {
     }
 
     public TuiResult runSession(TargetSession session) {
-        boolean prompt = System.console() != null;
-        if (prompt) output.println("stats  /  find  /  tui  /  help  /  back");
-        while (session.server().isOpen() && !Thread.currentThread().isInterrupted()) {
-            if (prompt) output.printf("target[%d|%s]> ", session.server().process().pid(), promptContext(session));
-            output.flush();
-            String rawLine;
-            try {
-                rawLine = input.readLine();
-            } catch (IOException exception) {
-                error.println("Cannot read command: " + exception.getMessage());
-                return TuiResult.EXIT;
+        try (ShellInput editor = new ShellInput(input, output, session.shellHistory,
+                prefix -> completions(session, prefix))) {
+            if (editor.interactive()) output.println("  /help   /vars   /methods   /where   /step   /continue   tui   back");
+            while (session.server().isOpen() && !Thread.currentThread().isInterrupted()) {
+                // Refreshing an object prompt can require a remote call. Pipes never display it.
+                String prompt = editor.interactive() ? "target[" + session.server().process().pid()
+                        + "|" + promptContext(session) + "]> " : "";
+                String line = editor.read(prompt);
+                if (line == null) return TuiResult.EXIT;
+                if (!execute(session, line)) {
+                    if (session.consumeTuiRequest()) return TuiResult.TUI;
+                    return session.controllerExitRequested() ? TuiResult.EXIT : TuiResult.BACK;
+                }
             }
-            if (rawLine == null) return TuiResult.EXIT;
-            if (!execute(session, rawLine)) {
-                if (session.consumeTuiRequest()) return TuiResult.TUI;
-                return session.controllerExitRequested() ? TuiResult.EXIT : TuiResult.BACK;
-            }
+        } catch (IOException exception) {
+            error.println("Cannot read command: " + exception.getMessage());
+            return TuiResult.EXIT;
         }
         return TuiResult.BACK;
     }
@@ -156,7 +156,10 @@ public class InteractiveCli {
     public boolean executeCommand(TargetSession session, String rawLine) throws Exception {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(rawLine, "rawLine");
-        return executePipeline(session, rawLine);
+        String line = Repl.expand(CommandGuide.normalize(rawLine));
+        // A workspace variable must never shadow exit, back or another command.
+        if (commands.find(line) == null && session.repl.evaluate(session, line)) return true;
+        return executePipeline(session, line);
     }
 
     private boolean executePipeline(TargetSession session, String rawLine) throws Exception {
@@ -190,6 +193,18 @@ public class InteractiveCli {
         }
         return command.execute(session, line.arguments());
     }
+
+    public List<String> completions(String prefix) { return ShellInput.choices(commands, prefix); }
+
+    public List<String> completions(TargetSession session, String prefix) {
+        return session.repl.complete(session, prefix, completions(prefix));
+    }
+
+    public List<String> history(TargetSession session) { return new ArrayList<>(session.shellHistory); }
+
+    public void clearHistory(TargetSession session) { session.shellHistory.clear(); }
+
+    public void remember(TargetSession session, String line) { ShellInput.remember(session.shellHistory, line); }
 
     private void registerCommands() {
         commands.register(new TargetHelp(commands));
@@ -2327,8 +2342,9 @@ public class InteractiveCli {
                     JvmDebuggerState state = pausedDebuggerState(states, threadIndex);
                     List<JvmDebuggerLocal> locals = session.jvmti().debuggerLocals(state.thread(), depth);
                     try {
-                        for (JvmDebuggerLocal local : locals) {
-                            session.output().printf("slot=%d scope=%d+%d %s %s = %s%n", local.slot(),
+                        for (int index = 0; index < locals.size(); index++) {
+                            JvmDebuggerLocal local = locals.get(index);
+                            session.output().printf("[%d] slot=%d scope=%d+%d %s %s = %s%n", index, local.slot(),
                                     local.scopeStart(), local.scopeLength(), local.descriptor(), local.name(),
                                     local.available() ? local.value() == null ? "null"
                                             : local.value().displayValue() : "<" + local.error() + ">");
@@ -3203,7 +3219,7 @@ public class InteractiveCli {
     }
 
     private static String promptContext(TargetSession session) {
-        String value = session.context().refreshedDescription();
+        String value = session.context().refreshedDescription().replaceAll("[\\p{Cntrl}]", " ");
         if (value.length() > 52) value = value.substring(0, 27) + "..." + value.substring(value.length() - 22);
         return value;
     }

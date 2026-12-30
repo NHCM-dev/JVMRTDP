@@ -34,6 +34,8 @@ public class TargetSession implements AutoCloseable {
     private volatile JvmClassPathCatalog classPathCatalog;
     private boolean controllerExitRequested;
     private boolean tuiRequested;
+    final List<String> shellHistory = new ArrayList<>();
+    final Repl repl = new Repl();
 
     public TargetSession(ServerHandle server, PrintStream output, PrintStream error) {
         this.server = Objects.requireNonNull(server, "server");

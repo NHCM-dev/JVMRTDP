@@ -13,6 +13,7 @@ Start with the [project README](../README.md) for requirements and introductory 
 | Measure discovery, attachment, and debugger round trips | [Performance](PERFORMANCE.md) |
 | Configure MCP or a model client | [Model client guide](LLM.md) |
 | Run diagnostic queries and use Python or Node.js | [Tools and SDKs](TOOLS.md) |
+| Learn commands by example | [Shell handbook](SHELL.md) |
 | Use the TUI or interactive shell | [Command reference](COMMANDS.md) |
 | Write batch files and .jrd scripts | [Scripting](SCRIPTING.md) |
 | Embed the Java library | [Library guide](LIBRARY.md) |

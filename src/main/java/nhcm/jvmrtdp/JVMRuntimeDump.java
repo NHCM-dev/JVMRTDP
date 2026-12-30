@@ -1,6 +1,7 @@
 package nhcm.jvmrtdp;
 
 import nhcm.jvmrtdp.controllerside.ControllerShell;
+import nhcm.jvmrtdp.controllerside.CommandGuide;
 import nhcm.jvmrtdp.controllerside.ToolCli;
 import nhcm.jvmrtdp.controllerside.tui.ControllerTui;
 
@@ -15,6 +16,7 @@ public class JVMRuntimeDump {
 
     public static void main(String[] args) {
         try {
+            if (CommandGuide.launcherHelp(args, System.out)) return;
             if (args.length > 0 && ToolCli.accepts(args[0])) {
                 ToolCli.run(args, System.in, System.out);
                 return;
@@ -83,6 +85,7 @@ public class JVMRuntimeDump {
         System.out.println();
         System.out.println("Add --snapshot <file.json|file.jsonl> or --class-file <file.class> to");
         System.out.println("tools, tool, mcp or ask to enable read-only queries for that input.");
+        System.out.println("Guides     help <command> or <command> --help");
         System.out.println("Example    tool describe_type \"descriptor=(I)Z\"");
     }
 }

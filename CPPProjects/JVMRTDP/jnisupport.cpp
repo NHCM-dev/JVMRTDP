@@ -1662,6 +1662,7 @@ void ConfigureStartupDebugger(const char* options) {
     };
     gStartupMainClass = option("break-main=");
     gStartupClinitClass = option("break-clinit=");
+    if (gStartupClinitClass.empty()) gStartupClinitClass = option("breakclinit=");
     std::replace(gStartupMainClass.begin(), gStartupMainClass.end(), '/', '.');
     std::replace(gStartupClinitClass.begin(), gStartupClinitClass.end(), '/', '.');
     gStartupEntrySpec = option("break-entry=");

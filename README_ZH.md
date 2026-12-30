@@ -143,6 +143,7 @@ exit
 | P（进程页） | 输入已知 PID |
 | R（进程页） | 刷新进程列表 |
 | Ctrl+P | 查找目标视图 |
+| Ctrl+K | 展开或收起命令面板 |
 | Tab / Shift+Tab | 切换视图 |
 | Backspace | 返回上一级 |
 | ? | 查找快捷键 |
@@ -150,6 +151,61 @@ exit
 | Q | 返回或退出 |
 
 CLI 和 TUI 共享目标会话。完整命令及快捷键见[命令参考](docs/COMMANDS.md)。
+
+### 教程四 · 在 CLI 和 TUI 里执行表达式
+
+连接自己的测试程序后，在目标提示符输入以下命令。也可在 TUI 按 `Ctrl+K` 打开命令面板，保留上方的代码或线程视图。两种界面共享变量与当前会话的输入历史。
+
+```text
+var label = "orders"
+/methods label sub
+var count = label.length()
+label = label.substring(1)
+java.lang.Math.max(count, 10)
+/vars
+/drop count
+/drop label
+```
+
+`/methods` 会列出 substring 的重载。此时输入 `label.len` 后按 Tab 可补全 `label.length()`。`count` 为 6，`label` 改为 `"rders"`，静态方法返回 10。表达式支持简单赋值、变量和单次方法调用。它只匹配明确的重载，遇到歧义请用 `help invoke` 查看显式描述符写法。调用方法和写入字段会影响目标程序。
+
+- **CLI**　上下键找历史，左右键编辑，Tab 补全，Ctrl+R 搜索。Ctrl+C 取消当前输入，Ctrl+L 或 `clear` 清屏，`history clear` 清除历史。
+- **TUI**　命令面板里按 Tab 补全，PgUp / PgDn 回看输出，Esc 取消输入。再次按 Ctrl+K 收起面板。
+- **帮助**　`help repl`、`help debugger step` 或 `class --help` 会显示命令卡片。更多示例见[交互手册](docs/SHELL.md)。
+
+### 教程五 · 从类初始化和 main 入口开始调试
+
+想在程序启动时就暂停，需要让**测试程序的 JVM** 预加载同版本的原生 Agent。先按上文构建，再从仓库根目录运行 `javac -g -d build/demo examples/StartupDemo.java`。以下示例选用绝对路径加载。选一个平台，在终端 A 执行。
+
+**Windows x64 · PowerShell**
+
+```powershell
+$lib = (Resolve-Path build/native-install/natives/windows-x86_64/jvmrtdp-agent.dll).Path
+java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
+```
+
+**Linux x64 · Bash**
+
+```sh
+lib="$PWD/build/native-install/natives/linux-x86_64/libjvmrtdp-agent.so"
+java "-agentpath:${lib}=break-clinit=StartupDemo,break-main=StartupDemo" -cp build/demo StartupDemo
+```
+
+程序将在打印 `READY 25` 之前等待。终端 B 运行 `java -jar build/libs/JVMRTDP-3.0.0.jar --cli`，用 `ps` 找到 `StartupDemo`，然后执行 `attach <pid>`。在目标提示符依次操作。
+
+1. `/where` 显示 `StartupDemo.<clinit>`。用 `/frames 0 5` 查看调用栈。
+2. `/continue all` 恢复运行，再用 `/where` 确认已暂停在 `StartupDemo.main`。
+3. 再执行 `/continue all`。终端 A 应打印 `READY 25` 并退出。
+
+`break-clinit`（兼容 `breakclinit`）与 `break-main` 都只命中一次。前者要求类确实生成了 `<clinit>`，后者匹配静态 `main(String[])`。类名写完整包名，多个选项用逗号分开。
+
+若原生库目录已在 Windows 的 `PATH` 或 Linux 的 `LD_LIBRARY_PATH` 中，也可以按库名启动，省略文件前缀和扩展名。
+
+```sh
+java -agentlib:jvmrtdp-agent=break-main=StartupDemo -cp build/demo StartupDemo
+```
+
+上面这条只会在 main 暂停一次。预加载后仍需通过 JDK Attach 连接。Zig 构建的 Linux 库位于 `build/cross/natives/linux-x86_64/`。macOS 请先查看[签名说明](docs/BUILD.md#macos)。同一个示例还可验证 `break-entry`、`break-exit` 和 `break-exception`，详见[方法与异常断点教程](docs/OPERATIONS.md#filter-startup-events)。
 
 ## 作为 Java 库使用
 

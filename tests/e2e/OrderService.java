@@ -85,6 +85,11 @@ public final class OrderService {
     }
 
     public static void main(String[] args) throws Exception {
+        new Cart();
         new OrderService().run();
+    }
+
+    public static final class Cart {
+        public int quantity;
     }
 }
